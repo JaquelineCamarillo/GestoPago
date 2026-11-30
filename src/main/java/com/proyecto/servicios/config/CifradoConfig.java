@@ -15,10 +15,10 @@ import java.util.UUID;
 @Configuration
 public class CifradoConfig {
 
-    @Value("${app.encryption.password:}")
+    @Value("${app.encryption.password:ClaveSeguraProyecto2026!}")
     private String password;
 
-    @Value("${app.encryption.salt:}")
+    @Value("${app.encryption.salt:1234567890abcdef}")
     private String salt;
 
     @Bean

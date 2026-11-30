@@ -72,7 +72,14 @@ public class LoginServiceImpl implements LoginService {
     public LoginResponse iniciarSesion(LoginRequest request) {
         Login login = buscarLoginPorCorreo(request.getCorreoElectronico());
 
-        String passwordGuardado = textEncryptor.decrypt(login.getPasswordCifrado());
+        String passwordGuardado;
+        try {
+            passwordGuardado = textEncryptor.decrypt(login.getPasswordCifrado());
+        } catch (Exception e) {
+            log.error("Fallo al descifrar password para {}: {}", request.getCorreoElectronico(), e.getMessage());
+            throw new PasswordIncorrectaException();
+        }
+
         boolean coincide = MessageDigest.isEqual(
                 passwordGuardado.getBytes(StandardCharsets.UTF_8),
                 request.getPassword().getBytes(StandardCharsets.UTF_8));
@@ -92,7 +99,13 @@ public class LoginServiceImpl implements LoginService {
             throw new CredencialesInvalidasException("El cliente no tiene datos faciales registrados");
         }
 
-        String embeddingGuardado = textEncryptor.decrypt(login.getEmbeddingFacialCifrado());
+        String embeddingGuardado;
+        try {
+            embeddingGuardado = textEncryptor.decrypt(login.getEmbeddingFacialCifrado());
+        } catch (Exception e) {
+            log.error("Fallo al descifrar embedding facial para {}: {}", request.getCorreoElectronico(), e.getMessage());
+            throw new CredencialesInvalidasException("No se pudieron validar los datos faciales");
+        }
         double distancia = distanciaEuclidiana(embeddingGuardado, request.getEmbeddingFacial());
         if (distancia > UMBRAL_DISTANCIA_FACIAL) {
             throw new CredencialesInvalidasException("El rostro no coincide con el registrado");
