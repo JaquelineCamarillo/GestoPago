@@ -15,7 +15,7 @@ public class LoginRequest {
 
     @NotBlank(message = "El correo electronico es obligatorio")
     @Size(max = 100, message = "El correo electronico no puede tener mas de 100 caracteres")
-    @Pattern(regexp = "^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}$|^$",
+    @Pattern(regexp = "^[A-Za-z0-9._%+-]+@(?!\\.)(?!.*\\.\\.)[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$|^$",
             message = "El correo electronico no tiene un formato valido (ejemplo: nombre@dominio.com)")
     @Schema(example = "juana@example.com")
     private String correoElectronico;

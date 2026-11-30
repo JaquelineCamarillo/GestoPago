@@ -1,5 +1,7 @@
 package com.proyecto.servicios.service.Impl;
 
+import java.time.ZoneId;
+
 import com.proyecto.servicios.client.GestoPagoProductClient;
 import com.proyecto.servicios.entity.gestopago.GestoPagoProducto;
 import com.proyecto.servicios.exception.gestopago.GestoPagoAuthenticationException;
@@ -136,7 +138,7 @@ public class GestoPagoProductServiceImpl implements GestoPagoProductService {
             List<GestoPagoProductoResponse> productos = productosXml.stream()
                     .map(this::aResponse)
                     .collect(Collectors.toList());
-            GestoPagoCatalogoCacheDto cache = new GestoPagoCatalogoCacheDto(productos, LocalDateTime.now());
+            GestoPagoCatalogoCacheDto cache = new GestoPagoCatalogoCacheDto(productos, LocalDateTime.now(ZoneId.systemDefault()));
             redisTemplate.opsForValue().set(REDIS_KEY_PRODUCTOS, cache);
             log.info("Catalogo guardado en Redis ({} productos)", productos.size());
             return true;
@@ -187,14 +189,16 @@ public class GestoPagoProductServiceImpl implements GestoPagoProductService {
         Integer tipoFront = xml.getTipoFront() != null ? xml.getTipoFront() : TIPO_FRONT_POR_DEFECTO;
         return new GestoPagoProductoResponse(
                 xml.getIdProducto(), xml.getIdServicio(), xml.getServicio(), xml.getProducto(),
-                xml.getPrecio(), tipoFront);
+                xml.getPrecio(), tipoFront, xml.getIdCatTipoServicio(), xml.getTipoReferencia(),
+                xml.getLegend(), null);
     }
 
     private GestoPagoProductoResponse aResponse(GestoPagoProducto entidad) {
         Integer tipoFront = entidad.getTipoFront() != null ? entidad.getTipoFront() : TIPO_FRONT_POR_DEFECTO;
         return new GestoPagoProductoResponse(
                 entidad.getIdProducto(), entidad.getIdServicio(), entidad.getNombreServicio(),
-                entidad.getNombreProducto(), entidad.getPrecio(), tipoFront);
+                entidad.getNombreProducto(), entidad.getPrecio(), tipoFront, entidad.getIdCatTipoServicio(),
+                entidad.getTipoReferencia(), entidad.getLegend(), null);
     }
 
     private GestoPagoProductListXmlResponse invocarConReintentoPorTokenExpirado() {

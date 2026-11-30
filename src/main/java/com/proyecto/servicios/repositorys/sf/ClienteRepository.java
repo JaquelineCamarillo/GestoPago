@@ -23,6 +23,8 @@ public interface ClienteRepository extends JpaRepository<Cliente, Integer>, JpaS
     /** Busca el correo sin distinguir mayusculas de minusculas. */
     Optional<Cliente> findByCorreoElectronicoIgnoreCase(String correoElectronico);
 
+    Optional<Cliente> findByTelefonoMovil(String telefonoMovil);
+
     List<Cliente> findByActivoTrue();
 
     List<Cliente> findByFechaRegistroBetween(LocalDateTime desde, LocalDateTime hasta);

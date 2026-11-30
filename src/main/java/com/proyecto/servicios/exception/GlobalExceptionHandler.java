@@ -13,6 +13,7 @@ import com.proyecto.servicios.exception.clientes.CuentaNoEncontradaException;
 import com.proyecto.servicios.exception.clientes.CurpDuplicadaException;
 import com.proyecto.servicios.exception.clientes.LoginNoEncontradoException;
 import com.proyecto.servicios.exception.clientes.RfcDuplicadoException;
+import com.proyecto.servicios.exception.clientes.TelefonoDuplicadoException;
 import com.proyecto.servicios.exception.clientes.ValidacionNegocioException;
 import com.proyecto.servicios.exception.gestopago.GestoPagoAuthenticationException;
 import com.proyecto.servicios.exception.gestopago.GestoPagoBadResponseException;
@@ -98,7 +99,7 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler({CurpDuplicadaException.class, RfcDuplicadoException.class,
-            CorreoDuplicadoException.class, ClienteYaRegistradoException.class})
+            CorreoDuplicadoException.class, TelefonoDuplicadoException.class, ClienteYaRegistradoException.class})
     public ResponseEntity<GenericResponse> handleDuplicado(Exception ex) {
         return construirConEstatus(HttpStatus.CONFLICT, ex.getMessage());
     }

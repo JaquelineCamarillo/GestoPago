@@ -14,7 +14,7 @@ public interface GestoPagoProductService {
 
     /**
      * Lista el catalogo (Redis primero, BD local como respaldo).
-     * @param tipoFront si viene null, regresa todo el catalogo. Si viene con un valor
+     * @param tipoFront si viene null, regresa el catalogo completo. Si viene con un valor
      *                  (1, 2, 4, 5, 30, 31...), regresa solo los productos de ese tipo.
      *                  Los productos sin tipoFront (null) se normalizan a 0 al guardarse.
      */

@@ -4,6 +4,11 @@ import com.proyecto.servicios.model.pagos.ConfirmarPagoRequest;
 import com.proyecto.servicios.model.pagos.ConsultarPagoRequest;
 import com.proyecto.servicios.model.pagos.IniciarPagoRequest;
 import com.proyecto.servicios.model.pagos.PagoResponse;
+import com.proyecto.servicios.model.pagos.ValidacionReferenciaResponse;
+import com.proyecto.servicios.model.pagos.PerfilClienteResponse;
+import com.proyecto.servicios.model.pagos.SesionClienteRequest;
+
+import java.util.List;
 
 public interface PagoService {
 
@@ -30,6 +35,17 @@ public interface PagoService {
      * Concilia manualmente bajo demanda un pago en estado EN_REVISION invocando confirmTx.do.
      */
     PagoResponse conciliarPago(ConsultarPagoRequest request);
+
+    /**
+     * Valida servicio, producto, referencia/telefono, monto y saldo SIN crear ni cobrar ningun pago.
+     */
+    ValidacionReferenciaResponse validarReferencia(IniciarPagoRequest request);
+
+    /** Historial de pagos del cliente autenticado (ultimos 100, mas recientes primero). */
+    List<PagoResponse> listarHistorial(SesionClienteRequest request);
+
+    /** Datos del cliente autenticado y de su cuenta (saldo). */
+    PerfilClienteResponse obtenerPerfil(SesionClienteRequest request);
 
     /**
      * Job programado que concilia los pagos en estado EN_REVISION invocando confirmTx.do.

@@ -36,7 +36,7 @@ public class BuscarClienteRequest {
     private Integer id;
 
     @Size(min = 2, max = 100, message = "El nombre a buscar debe tener entre 2 y 100 caracteres")
-    @Pattern(regexp = "^[" + LETRAS + "]+( [" + LETRAS + "]+)*$",
+    @Pattern(regexp = "^(?! )(?!.* {2})(?!.* $)[" + LETRAS + " ]+$",
             message = "El nombre a buscar solo debe contener letras (sin numeros ni simbolos) y un espacio entre palabras")
     @Schema(example = "juana camarillo",
             description = "Una o varias palabras del nombre completo; no distingue mayusculas ni acentos")
@@ -51,7 +51,7 @@ public class BuscarClienteRequest {
     private String rfc;
 
     @Size(max = 100, message = "El correo a buscar no puede tener mas de 100 caracteres")
-    @Pattern(regexp = "^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}$",
+    @Pattern(regexp = "^[A-Za-z0-9._%+-]+@(?!\\.)(?!.*\\.\\.)[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$",
             message = "El correo a buscar no tiene un formato valido (ejemplo: nombre@dominio.com)")
     @Schema(example = "juana@example.com")
     private String correoElectronico;

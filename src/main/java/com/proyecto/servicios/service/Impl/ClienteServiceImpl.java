@@ -14,10 +14,12 @@ import com.proyecto.servicios.repositorys.sf.ClienteSpecs;
 import com.proyecto.servicios.repositorys.sf.CuentaRepository;
 import com.proyecto.servicios.repositorys.sf.DomicilioRepository;
 import com.proyecto.servicios.service.ClienteService;
+import com.proyecto.servicios.service.EmailService;
 import com.proyecto.servicios.util.CurpValidador;
 import com.proyecto.servicios.util.GeneradorNumeroCuenta;
 import com.proyecto.servicios.util.RfcValidador;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -26,31 +28,47 @@ import org.springframework.transaction.annotation.Transactional;
 import java.text.Normalizer;
 import java.time.LocalDate;
 import java.time.Period;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
-import java.util.stream.Collectors;
 
 @Service
 @Slf4j
 public class ClienteServiceImpl implements ClienteService {
 
     private static final int EDAD_MINIMA = 18;
+    private static final String MSG_CLIENTE_NO_EXISTE = "No existe un cliente con id: ";
 
     private final ClienteRepository clienteRepository;
     private final DomicilioRepository domicilioRepository;
     private final CuentaRepository cuentaRepository;
+    private final EmailService emailService;
+
+    @Autowired
+    public ClienteServiceImpl(ClienteRepository clienteRepository,
+                              DomicilioRepository domicilioRepository,
+                              CuentaRepository cuentaRepository,
+                              @Autowired(required = false) EmailService emailService) {
+        this.clienteRepository = clienteRepository;
+        this.domicilioRepository = domicilioRepository;
+        this.cuentaRepository = cuentaRepository;
+        this.emailService = emailService;
+    }
 
     public ClienteServiceImpl(ClienteRepository clienteRepository,
                               DomicilioRepository domicilioRepository,
                               CuentaRepository cuentaRepository) {
-        this.clienteRepository = clienteRepository;
-        this.domicilioRepository = domicilioRepository;
-        this.cuentaRepository = cuentaRepository;
+        this(clienteRepository, domicilioRepository, cuentaRepository, null);
+    }
+
+    /** Criterios de busqueda de texto ya limpios (sin espacios, en el formato que guarda la base de datos). */
+    private record CriteriosNormalizados(String nombre, String curp, String rfc, String correo,
+                                         String cuenta, String sexo, String nacionalidad) {
     }
 
     // ------------------------------------------------------------------ Crear
@@ -63,7 +81,8 @@ public class ClienteServiceImpl implements ClienteService {
         String curp = mayusculas(request.getCurp());
         String rfc = mayusculas(request.getRfc());
         String correo = minusculas(request.getCorreoElectronico());
-        validarUnicidad(curp, rfc, correo);
+        String telefono = limpiar(request.getTelefonoMovil());
+        validarUnicidad(curp, rfc, correo, telefono);
 
         Cliente cliente = new Cliente();
         cliente.setNombre(limpiar(request.getNombre()));
@@ -105,6 +124,15 @@ public class ClienteServiceImpl implements ClienteService {
         cuenta = cuentaRepository.save(cuenta);
 
         log.info("Cliente creado id={}, cuenta={}", cliente.getId(), cuenta.getNumeroCuenta());
+
+        if (emailService != null) {
+            try {
+                emailService.enviarBienvenida(cliente, cuenta.getNumeroCuenta());
+            } catch (Exception e) {
+                log.warn("No se pudo enviar el correo de bienvenida vía Brevo: {}", e.getMessage());
+            }
+        }
+
         return aResponse(cliente, cuenta);
     }
 
@@ -114,7 +142,7 @@ public class ClienteServiceImpl implements ClienteService {
     public ClienteResponse obtenerPorId(Integer id) {
         validarId(id);
         Cliente cliente = clienteRepository.findById(id)
-                .orElseThrow(() -> new ClienteNoEncontradoException("No existe un cliente con id: " + id));
+                .orElseThrow(() -> new ClienteNoEncontradoException(MSG_CLIENTE_NO_EXISTE + id));
         return aResponse(cliente, cuentaDe(cliente));
     }
 
@@ -122,7 +150,7 @@ public class ClienteServiceImpl implements ClienteService {
     public List<ClienteResponse> obtenerTodos() {
         return clienteRepository.findAll().stream()
                 .map(c -> aResponse(c, cuentaDe(c)))
-                .collect(Collectors.toList());
+                .toList();
     }
 
     // ----------------------------------------------------------------- Busqueda
@@ -136,62 +164,58 @@ public class ClienteServiceImpl implements ClienteService {
         }
 
         // Los formatos ya se validaron en el DTO (@Valid); aqui solo se normalizan los valores.
-        String nombre = vacioANull(criterios.getNombre());
-        String curp = Optional.ofNullable(vacioANull(criterios.getCurp())).map(CurpValidador::normalizar).orElse(null);
-        String rfc = Optional.ofNullable(vacioANull(criterios.getRfc())).map(RfcValidador::normalizar).orElse(null);
-        String correo = Optional.ofNullable(vacioANull(criterios.getCorreoElectronico())).map(ClienteServiceImpl::minusculas).orElse(null);
-        String cuenta = Optional.ofNullable(vacioANull(criterios.getNumeroCuenta())).map(ClienteServiceImpl::mayusculas).orElse(null);
-        String sexo = Optional.ofNullable(vacioANull(criterios.getSexo())).map(ClienteServiceImpl::mayusculas).orElse(null);
-        String nacionalidad = Optional.ofNullable(vacioANull(criterios.getNacionalidad())).map(ClienteServiceImpl::mayusculas).orElse(null);
-
-        // Consulta dinamica: cada criterio presente agrega un filtro, y todos se combinan con "y".
-        Specification<Cliente> filtro = ClienteSpecs.todos();
-        if (criterios.getId() != null) {
-            filtro = filtro.and(ClienteSpecs.conId(criterios.getId()));
-        }
-        if (curp != null) {
-            filtro = filtro.and(ClienteSpecs.conCurp(curp));
-        }
-        if (rfc != null) {
-            filtro = filtro.and(ClienteSpecs.conRfc(rfc));
-        }
-        if (correo != null) {
-            filtro = filtro.and(ClienteSpecs.conCorreo(correo));
-        }
-        if (cuenta != null) {
-            filtro = filtro.and(ClienteSpecs.conNumeroCuenta(cuenta));
-        }
-        if (sexo != null) {
-            filtro = filtro.and(ClienteSpecs.conSexo(sexo));
-        }
-        if (nacionalidad != null) {
-            filtro = filtro.and(ClienteSpecs.conNacionalidad(nacionalidad));
-        }
-        if (criterios.getActivo() != null) {
-            filtro = filtro.and(ClienteSpecs.conActivo(criterios.getActivo()));
-        }
-        if (criterios.getFechaRegistroDesde() != null) {
-            filtro = filtro.and(ClienteSpecs.registradoDesde(criterios.getFechaRegistroDesde()));
-        }
-        if (criterios.getFechaRegistroHasta() != null) {
-            filtro = filtro.and(ClienteSpecs.registradoHasta(criterios.getFechaRegistroHasta()));
-        }
-        if (nombre != null) {
-            // Todas las palabras escritas deben aparecer en el nombre completo, sin importar acentos ni mayusculas.
-            for (String palabra : palabrasDeBusqueda(nombre)) {
-                filtro = filtro.and(ClienteSpecs.nombreContiene(palabra));
-            }
-        }
+        CriteriosNormalizados normalizados = normalizar(criterios);
+        Specification<Cliente> filtro = construirFiltro(criterios, normalizados);
 
         List<ClienteResponse> resultado = clienteRepository.findAll(filtro, Sort.by("id")).stream()
                 .map(c -> aResponse(c, cuentaDe(c)))
-                .collect(Collectors.toList());
+                .toList();
 
         if (resultado.isEmpty()) {
             throw new ClienteNoEncontradoException("No se encontraron clientes con: "
-                    + describirCriterios(criterios, nombre, curp, rfc, correo, cuenta, sexo, nacionalidad));
+                    + describirCriterios(criterios, normalizados));
         }
         return resultado;
+    }
+
+    private static CriteriosNormalizados normalizar(BuscarClienteRequest c) {
+        return new CriteriosNormalizados(
+                vacioANull(c.getNombre()),
+                Optional.ofNullable(vacioANull(c.getCurp())).map(CurpValidador::normalizar).orElse(null),
+                Optional.ofNullable(vacioANull(c.getRfc())).map(RfcValidador::normalizar).orElse(null),
+                Optional.ofNullable(vacioANull(c.getCorreoElectronico())).map(ClienteServiceImpl::minusculas).orElse(null),
+                Optional.ofNullable(vacioANull(c.getNumeroCuenta())).map(ClienteServiceImpl::mayusculas).orElse(null),
+                Optional.ofNullable(vacioANull(c.getSexo())).map(ClienteServiceImpl::mayusculas).orElse(null),
+                Optional.ofNullable(vacioANull(c.getNacionalidad())).map(ClienteServiceImpl::mayusculas).orElse(null));
+    }
+
+    /** Consulta dinamica: cada criterio presente agrega un filtro, y todos se combinan con "y". */
+    private Specification<Cliente> construirFiltro(BuscarClienteRequest c, CriteriosNormalizados n) {
+        Specification<Cliente> filtro = ClienteSpecs.todos();
+        filtro = agregarSi(filtro, c.getId() != null, () -> ClienteSpecs.conId(c.getId()));
+        filtro = agregarSi(filtro, n.curp() != null, () -> ClienteSpecs.conCurp(n.curp()));
+        filtro = agregarSi(filtro, n.rfc() != null, () -> ClienteSpecs.conRfc(n.rfc()));
+        filtro = agregarSi(filtro, n.correo() != null, () -> ClienteSpecs.conCorreo(n.correo()));
+        filtro = agregarSi(filtro, n.cuenta() != null, () -> ClienteSpecs.conNumeroCuenta(n.cuenta()));
+        filtro = agregarSi(filtro, n.sexo() != null, () -> ClienteSpecs.conSexo(n.sexo()));
+        filtro = agregarSi(filtro, n.nacionalidad() != null, () -> ClienteSpecs.conNacionalidad(n.nacionalidad()));
+        filtro = agregarSi(filtro, c.getActivo() != null, () -> ClienteSpecs.conActivo(c.getActivo()));
+        filtro = agregarSi(filtro, c.getFechaRegistroDesde() != null,
+                () -> ClienteSpecs.registradoDesde(c.getFechaRegistroDesde()));
+        filtro = agregarSi(filtro, c.getFechaRegistroHasta() != null,
+                () -> ClienteSpecs.registradoHasta(c.getFechaRegistroHasta()));
+        if (n.nombre() != null) {
+            // Todas las palabras escritas deben aparecer en el nombre completo, sin importar acentos ni mayusculas.
+            for (String palabra : palabrasDeBusqueda(n.nombre())) {
+                filtro = filtro.and(ClienteSpecs.nombreContiene(palabra));
+            }
+        }
+        return filtro;
+    }
+
+    private static Specification<Cliente> agregarSi(Specification<Cliente> base, boolean aplica,
+                                                    Supplier<Specification<Cliente>> filtro) {
+        return aplica ? base.and(filtro.get()) : base;
     }
 
     private boolean sinCriterios(BuscarClienteRequest c) {
@@ -214,17 +238,16 @@ public class ClienteServiceImpl implements ClienteService {
         return palabras;
     }
 
-    private String describirCriterios(BuscarClienteRequest c, String nombre, String curp, String rfc,
-                                      String correo, String cuenta, String sexo, String nacionalidad) {
+    private String describirCriterios(BuscarClienteRequest c, CriteriosNormalizados n) {
         List<String> partes = new ArrayList<>();
         if (c.getId() != null) partes.add("id=" + c.getId());
-        if (nombre != null) partes.add("nombre='" + nombre + "'");
-        if (curp != null) partes.add("curp='" + curp + "'");
-        if (rfc != null) partes.add("rfc='" + rfc + "'");
-        if (correo != null) partes.add("correoElectronico='" + correo + "'");
-        if (cuenta != null) partes.add("numeroCuenta='" + cuenta + "'");
-        if (sexo != null) partes.add("sexo='" + sexo + "'");
-        if (nacionalidad != null) partes.add("nacionalidad='" + nacionalidad + "'");
+        if (n.nombre() != null) partes.add("nombre='" + n.nombre() + "'");
+        if (n.curp() != null) partes.add("curp='" + n.curp() + "'");
+        if (n.rfc() != null) partes.add("rfc='" + n.rfc() + "'");
+        if (n.correo() != null) partes.add("correoElectronico='" + n.correo() + "'");
+        if (n.cuenta() != null) partes.add("numeroCuenta='" + n.cuenta() + "'");
+        if (n.sexo() != null) partes.add("sexo='" + n.sexo() + "'");
+        if (n.nacionalidad() != null) partes.add("nacionalidad='" + n.nacionalidad() + "'");
         if (c.getActivo() != null) partes.add("activo=" + c.getActivo());
         if (c.getFechaRegistroDesde() != null) partes.add("fechaRegistroDesde=" + c.getFechaRegistroDesde());
         if (c.getFechaRegistroHasta() != null) partes.add("fechaRegistroHasta=" + c.getFechaRegistroHasta());
@@ -239,7 +262,7 @@ public class ClienteServiceImpl implements ClienteService {
         Integer id = request.getId();
         Cliente cliente = Optional.ofNullable(id)
                 .flatMap(clienteRepository::findById)
-                .orElseThrow(() -> new ClienteNoEncontradoException("No existe un cliente con id: " + id));
+                .orElseThrow(() -> new ClienteNoEncontradoException(MSG_CLIENTE_NO_EXISTE + id));
 
         // El correo es unico: se valida que no lo use otro cliente antes de asignarlo
         Optional.ofNullable(request.getCorreoElectronico())
@@ -253,7 +276,19 @@ public class ClienteServiceImpl implements ClienteService {
                     cliente.setCorreoElectronico(correoNuevo);
                 });
 
-        // Solo se asigna lo que viene en la peticion (Optional vacio = campo omitido = no se toca).
+        // El telefono movil es unico: se valida que no pertenezca a otra cuenta
+        Optional.ofNullable(request.getTelefonoMovil())
+                .map(ClienteServiceImpl::limpiar)
+                .ifPresent(telefonoNuevo -> {
+                    clienteRepository.findByTelefonoMovil(telefonoNuevo)
+                            .filter(otro -> !otro.getId().equals(cliente.getId()))
+                            .ifPresent(otro -> {
+                                throw new TelefonoDuplicadoException(telefonoNuevo);
+                            });
+                    cliente.setTelefonoMovil(telefonoNuevo);
+                });
+
+        // Solo se asigna lo que viene en la peticion (null = campo omitido = no se toca).
         // CURP, RFC, sexo, fecha de nacimiento y numero de cuenta nunca se modifican (regla de negocio).
         aplicar(request.getNombre(), ClienteServiceImpl::limpiar, cliente::setNombre);
         aplicar(request.getSegundoNombre(), ClienteServiceImpl::vacioANull, cliente::setSegundoNombre);
@@ -283,7 +318,7 @@ public class ClienteServiceImpl implements ClienteService {
         return aResponse(cliente, cuentaDe(cliente));
     }
 
-    /** Si el valor viene (Optional presente), lo transforma y lo asigna; si no viene, no hace nada. */
+    /** Si el valor viene, lo transforma y lo asigna; si no viene (null), no hace nada. */
     private static void aplicar(String valor, UnaryOperator<String> transformacion, Consumer<String> asignar) {
         Optional.ofNullable(valor).ifPresent(v -> asignar.accept(transformacion.apply(v)));
     }
@@ -295,7 +330,7 @@ public class ClienteServiceImpl implements ClienteService {
     public GenericResponse bajaLogica(Integer id) {
         validarId(id);
         Cliente cliente = clienteRepository.findById(id)
-                .orElseThrow(() -> new ClienteNoEncontradoException("No existe un cliente con id: " + id));
+                .orElseThrow(() -> new ClienteNoEncontradoException(MSG_CLIENTE_NO_EXISTE + id));
         if (Boolean.FALSE.equals(cliente.getActivo())) {
             throw new ValidacionNegocioException("El cliente con id " + id + " ya se encuentra dado de baja");
         }
@@ -319,19 +354,23 @@ public class ClienteServiceImpl implements ClienteService {
     }
 
     private void validarMayoriaDeEdad(LocalDate fechaNacimiento) {
-        int edad = Period.between(fechaNacimiento, LocalDate.now()).getYears();
+        int edad = Period.between(fechaNacimiento, LocalDate.now(ZoneId.systemDefault())).getYears();
         if (edad < EDAD_MINIMA) {
             throw new ValidacionNegocioException("El cliente debe ser mayor de edad (18 anos o mas)");
         }
     }
 
-    private void validarUnicidad(String curp, String rfc, String correo) {
+    private void validarUnicidad(String curp, String rfc, String correo, String telefono) {
         clienteRepository.findByCurp(curp)
                 .ifPresent(c -> { throw new CurpDuplicadaException(curp); });
         clienteRepository.findByRfc(rfc)
                 .ifPresent(c -> { throw new RfcDuplicadoException(rfc); });
         clienteRepository.findByCorreoElectronico(correo)
                 .ifPresent(c -> { throw new CorreoDuplicadoException(correo); });
+        if (telefono != null && !telefono.isBlank()) {
+            clienteRepository.findByTelefonoMovil(telefono)
+                    .ifPresent(c -> { throw new TelefonoDuplicadoException(telefono); });
+        }
     }
 
     private String generarNumeroCuentaUnico() {

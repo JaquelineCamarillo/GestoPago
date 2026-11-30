@@ -1,5 +1,7 @@
 package com.proyecto.servicios.entity.sf;
 
+import java.time.ZoneId;
+
 import com.proyecto.servicios.enums.EstadoPago;
 import com.proyecto.servicios.enums.TipoPago;
 import jakarta.persistence.*;
@@ -109,7 +111,7 @@ public class Pago {
 
     @PrePersist
     void onCreate() {
-        LocalDateTime ahora = LocalDateTime.now();
+        LocalDateTime ahora = LocalDateTime.now(ZoneId.systemDefault());
         if (fechaCreacion == null) {
             fechaCreacion = ahora;
         }
@@ -124,6 +126,6 @@ public class Pago {
 
     @PreUpdate
     void onUpdate() {
-        fechaActualizacion = LocalDateTime.now();
+        fechaActualizacion = LocalDateTime.now(ZoneId.systemDefault());
     }
 }

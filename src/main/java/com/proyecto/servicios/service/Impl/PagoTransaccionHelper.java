@@ -1,5 +1,7 @@
 package com.proyecto.servicios.service.Impl;
 
+import java.time.ZoneId;
+
 import com.proyecto.servicios.entity.sf.Cliente;
 import com.proyecto.servicios.entity.sf.Cuenta;
 import com.proyecto.servicios.entity.sf.Login;
@@ -89,7 +91,7 @@ public class PagoTransaccionHelper {
             throw new SesionInvalidaException("La sesion del cliente no esta activa. Inicie sesion nuevamente");
         }
 
-        LocalDateTime limiteInactividad = LocalDateTime.now().minusMinutes(MINUTOS_INACTIVIDAD_SESION);
+        LocalDateTime limiteInactividad = LocalDateTime.now(ZoneId.systemDefault()).minusMinutes(MINUTOS_INACTIVIDAD_SESION);
         if (login.getUltimaActividad() == null || login.getUltimaActividad().isBefore(limiteInactividad)) {
             login.setActivo(false);
             login.setTokenCifrado(null);
@@ -111,7 +113,7 @@ public class PagoTransaccionHelper {
             throw new SesionInvalidaException("El tokenSesion no corresponde a la sesion activa del cliente");
         }
 
-        login.setUltimaActividad(LocalDateTime.now());
+        login.setUltimaActividad(LocalDateTime.now(ZoneId.systemDefault()));
         loginRepository.save(login);
     }
 
@@ -155,7 +157,7 @@ public class PagoTransaccionHelper {
             throw new IntentosCodigoAgotadosException("Se agotaron los 3 intentos permitidos para confirmar este pago");
         }
 
-        if (LocalDateTime.now().isAfter(pago.getCodigoExpiracion())) {
+        if (LocalDateTime.now(ZoneId.systemDefault()).isAfter(pago.getCodigoExpiracion())) {
             cambiarEstado(pago, EstadoPago.EXPIRADO, "El codigo de confirmacion de 6 digitos expiro (mas de 5 minutos)");
             throw new CodigoConfirmacionExpiradoException("El codigo de confirmacion ha expirado (vigencia de 5 minutos)");
         }
@@ -176,14 +178,14 @@ public class PagoTransaccionHelper {
             pago.setIntentosCodigo(nuevosIntentos);
             if (nuevosIntentos >= MAX_INTENTOS_CODIGO) {
                 cambiarEstado(pago, EstadoPago.RECHAZADO,
-                        "Codigo incorrecto en intento " + nuevosIntentos + " de " + MAX_INTENTOS_CODIGO + "; pago bloqueado");
+                        "Código de seguridad incorrecto. Límite de intentos alcanzado, operación rechazada.");
                 throw new IntentosCodigoAgotadosException(
-                        "Codigo de confirmacion incorrecto. Se agotaron los 3 intentos permitidos y el pago fue rechazado");
+                        "Código de confirmación incorrecto. Se agotaron los intentos permitidos y la operación fue cancelada.");
             }
             pagoRepository.save(pago);
             registrarBitacora(pago, EstadoPago.PENDIENTE_CONFIRMACION, EstadoPago.PENDIENTE_CONFIRMACION,
-                    "Intento fallido de codigo de confirmacion (" + nuevosIntentos + " de " + MAX_INTENTOS_CODIGO + ")");
-            throw new CodigoConfirmacionInvalidoException("El codigo de confirmacion es incorrecto (intento "
+                    "Intento fallido de código de confirmación (" + nuevosIntentos + " de " + MAX_INTENTOS_CODIGO + ")");
+            throw new CodigoConfirmacionInvalidoException("El código de confirmación es incorrecto (intento "
                     + nuevosIntentos + " de " + MAX_INTENTOS_CODIGO + ")");
         }
 
@@ -216,13 +218,13 @@ public class PagoTransaccionHelper {
         cuenta.setSaldoRetenido(nuevoSaldoRetenido);
         cuentaRepository.save(cuenta);
 
-        LocalDateTime ahora = LocalDateTime.now();
+        LocalDateTime ahora = LocalDateTime.now(ZoneId.systemDefault());
         String horaLocal = ahora.format(FORMATO_HORA_LOCAL);
         pago.setHoraLocal(horaLocal);
         pago.setFechaConfirmacion(ahora);
         pago.setMontoRetenido(true);
         cambiarEstado(pago, EstadoPago.EN_PROCESO,
-                "Segunda verificacion exitosa; monto retenido (" + montoPago + ") antes de llamar al proveedor");
+                "Verificación exitosa de seguridad. Monto reservado para procesar la transacción.");
 
         log.info("Retencion aplicada para pagoId={}, trace={}, monto={}, saldoDisponibleRestante={}",
                 pago.getId(), pago.getTrace(), montoPago, nuevoSaldoDisponible);
@@ -272,8 +274,7 @@ public class PagoTransaccionHelper {
                     pago.setMontoRetenido(false);
                 }
                 cambiarEstado(pago, EstadoPago.COMPLETADO,
-                        "Pago completado con exito ante el proveedor (codigo=" + resultado.getCodigoProveedor()
-                                + ", aut=" + resultado.getNumAutorizacion() + "); retencion aplicada como cargo definitivo");
+                        "Pago completado con éxito ante el proveedor. Operación autorizada.");
             }
             case RECHAZO_DEFINITIVO -> {
                 if (Boolean.TRUE.equals(pago.getMontoRetenido())) {
@@ -286,12 +287,10 @@ public class PagoTransaccionHelper {
                     pago.setMontoRetenido(false);
                 }
                 cambiarEstado(pago, EstadoPago.FALLIDO,
-                        "Proveedor rechazo la transaccion (codigo=" + resultado.getCodigoProveedor()
-                                + "): retencion liberada y saldo reembolsado a la cuenta");
+                        "Transacción rechazada por el proveedor. El saldo retenido fue reintegrado a la cuenta.");
             }
             case REQUIERE_CONCILIACION -> cambiarEstado(pago, EstadoPago.EN_REVISION,
-                    "Sin confirmacion definitiva del proveedor (codigo=" + resultado.getCodigoProveedor()
-                            + "): se mantiene la retencion y el pago pasa a EN_REVISION para conciliacion con confirmTx.do");
+                    "En espera de confirmación final por parte del proveedor. El sistema verificará automáticamente el estado.");
         }
 
         return construirResponse(pago, cuenta, null);

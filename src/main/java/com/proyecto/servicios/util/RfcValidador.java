@@ -1,5 +1,7 @@
 package com.proyecto.servicios.util;
 
+import java.time.ZoneId;
+
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.Optional;
@@ -53,6 +55,25 @@ public final class RfcValidador {
         }
         String rfc = normalizar(valor);
 
+        Optional<String> error = validarCaracteres(rfc);
+        if (error.isPresent()) {
+            return error;
+        }
+        // RFC genericos del SAT
+        if (GENERICOS.contains(rfc)) {
+            return validarGenerico(rfc, tipo);
+        }
+        error = validarLongitud(rfc, tipo);
+        if (error.isEmpty()) {
+            error = validarLetrasYFecha(rfc);
+        }
+        if (error.isEmpty()) {
+            error = validarHomoclaveYDigito(rfc);
+        }
+        return error;
+    }
+
+    private static Optional<String> validarCaracteres(String rfc) {
         if (rfc.chars().anyMatch(Character::isWhitespace)) {
             return Optional.of("El RFC no puede contener espacios entre sus caracteres");
         }
@@ -60,30 +81,27 @@ public final class RfcValidador {
             return Optional.of("El RFC solo puede contener letras y numeros, sin acentos ni simbolos "
                     + "(en persona moral tambien se permite el caracter &)");
         }
+        return Optional.empty();
+    }
 
-        // RFC genericos del SAT
-        if (GENERICOS.contains(rfc)) {
-            return tipo == Tipo.MORAL
-                    ? Optional.of("El RFC generico " + rfc + " corresponde a una persona fisica, no a una persona moral")
-                    : Optional.empty();
+    private static Optional<String> validarGenerico(String rfc, Tipo tipo) {
+        if (tipo == Tipo.MORAL) {
+            return Optional.of("El RFC generico " + rfc + " corresponde a una persona fisica, no a una persona moral");
         }
+        return Optional.empty();
+    }
 
-        Optional<String> errorLongitud = validarLongitud(rfc, tipo);
-        if (errorLongitud.isPresent()) {
-            return errorLongitud;
-        }
-
+    private static Optional<String> validarLetrasYFecha(String rfc) {
         boolean moral = rfc.length() == 12;
         String persona = moral ? "persona moral" : "persona fisica";
         String fechaEtiqueta = moral ? "fecha de constitucion" : "fecha de nacimiento";
         int inicioFecha = moral ? 3 : 4;
 
         String letras = rfc.substring(0, inicioFecha);
-        if (moral) {
-            if (!LETRAS_MORAL.matcher(letras).matches()) {
-                return Optional.of("Las posiciones 1 a 3 del RFC de " + persona + " deben ser letras (se permite &)");
-            }
-        } else if (!LETRAS_FISICA.matcher(letras).matches()) {
+        if (moral && !LETRAS_MORAL.matcher(letras).matches()) {
+            return Optional.of("Las posiciones 1 a 3 del RFC de " + persona + " deben ser letras (se permite &)");
+        }
+        if (!moral && !LETRAS_FISICA.matcher(letras).matches()) {
             return Optional.of("Las posiciones 1 a 4 del RFC de " + persona
                     + " deben ser letras y la segunda debe ser vocal o X");
         }
@@ -96,12 +114,15 @@ public final class RfcValidador {
         if (fechaEn(rfc, inicioFecha).isEmpty()) {
             return Optional.of("La " + fechaEtiqueta + " dentro del RFC (" + fecha + ") no es una fecha valida");
         }
+        return Optional.empty();
+    }
 
+    private static Optional<String> validarHomoclaveYDigito(String rfc) {
+        int inicioFecha = rfc.length() == 12 ? 3 : 4;
         if (!HOMOCLAVE.matcher(rfc.substring(inicioFecha + 6, inicioFecha + 8)).matches()) {
             return Optional.of("Las posiciones " + (inicioFecha + 7) + " y " + (inicioFecha + 8)
                     + " del RFC (homoclave) deben ser letras o numeros");
         }
-
         char ultimo = rfc.charAt(rfc.length() - 1);
         if (!(Character.isDigit(ultimo) || ultimo == 'A')) {
             return Optional.of("La ultima posicion del RFC (digito verificador) debe ser un numero o la letra A");
@@ -110,7 +131,6 @@ public final class RfcValidador {
             return Optional.of("El digito verificador del RFC es incorrecto (deberia ser "
                     + digitoVerificador(rfc) + ")");
         }
-
         return Optional.empty();
     }
 
@@ -168,7 +188,7 @@ public final class RfcValidador {
         int anio = Integer.parseInt(rfc.substring(inicio, inicio + 2));
         int mes = Integer.parseInt(rfc.substring(inicio + 2, inicio + 4));
         int dia = Integer.parseInt(rfc.substring(inicio + 4, inicio + 6));
-        LocalDate hoy = LocalDate.now();
+        LocalDate hoy = LocalDate.now(ZoneId.systemDefault());
 
         for (int siglo : new int[] {2000, 1900}) {
             try {

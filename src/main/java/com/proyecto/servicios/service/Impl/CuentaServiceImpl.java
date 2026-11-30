@@ -13,7 +13,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
 import java.util.Locale;
-import java.util.stream.Collectors;
 
 @Service
 public class CuentaServiceImpl implements CuentaService {
@@ -33,7 +32,7 @@ public class CuentaServiceImpl implements CuentaService {
     public List<CuentaResponse> obtenerActivas() {
         return cuentaRepository.findByEstatus("ACTIVA").stream()
                 .map(this::aResponse)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Override

@@ -6,6 +6,7 @@ import com.proyecto.servicios.model.pagos.ConfirmarPagoRequest;
 import com.proyecto.servicios.model.pagos.ConsultarPagoRequest;
 import com.proyecto.servicios.model.pagos.IniciarPagoRequest;
 import com.proyecto.servicios.model.pagos.PagoResponse;
+import com.proyecto.servicios.model.pagos.SesionClienteRequest;
 import com.proyecto.servicios.service.PagoService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -37,6 +38,27 @@ public class PagoController {
                 .body(GenericResponse.exito(
                         "Solicitud de pago iniciada en PENDIENTE_CONFIRMACION. Confirme con el codigo de 6 digitos",
                         response));
+    }
+
+    @PostMapping(value = "/validar-referencia", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Valida servicio, referencia/telefono, monto y saldo sin crear ni cobrar el pago")
+    public ResponseEntity<GenericResponse> validarReferencia(@Valid @RequestBody IniciarPagoRequest request) {
+        return ResponseEntity.ok(GenericResponse.exito("Referencia validada correctamente",
+                pagoService.validarReferencia(request)));
+    }
+
+    @PostMapping(value = "/historial", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Historial de pagos del cliente autenticado (ultimos 100)")
+    public ResponseEntity<GenericResponse> historial(@Valid @RequestBody SesionClienteRequest request) {
+        return ResponseEntity.ok(GenericResponse.exito("Historial consultado correctamente",
+                pagoService.listarHistorial(request)));
+    }
+
+    @PostMapping(value = "/perfil", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Datos del cliente autenticado y saldo de su cuenta")
+    public ResponseEntity<GenericResponse> perfil(@Valid @RequestBody SesionClienteRequest request) {
+        return ResponseEntity.ok(GenericResponse.exito("Perfil consultado correctamente",
+                pagoService.obtenerPerfil(request)));
     }
 
     @PostMapping(value = "/confirmar", consumes = MediaType.APPLICATION_JSON_VALUE)

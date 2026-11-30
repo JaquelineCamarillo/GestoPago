@@ -20,6 +20,8 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Cuentas", description = "Consulta de cuentas y saldos")
 public class CuentaController {
 
+    private static final String MENSAJE_CONSULTA_OK = "Consulta realizada correctamente";
+
     private final CuentaService cuentaService;
 
     public CuentaController(CuentaService cuentaService) {
@@ -29,21 +31,21 @@ public class CuentaController {
     @PostMapping(value = "/consultar", consumes = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Consulta una cuenta por su numero de cuenta")
     public ResponseEntity<GenericResponse> obtenerPorNumeroCuenta(@Valid @RequestBody CuentaConsultaRequest request) {
-        return ResponseEntity.ok(GenericResponse.exito("Consulta realizada correctamente",
+        return ResponseEntity.ok(GenericResponse.exito(MENSAJE_CONSULTA_OK,
                 cuentaService.obtenerPorNumeroCuenta(request.getNumeroCuenta())));
     }
 
     @GetMapping("/activas")
     @Operation(summary = "Lista las cuentas activas")
     public ResponseEntity<GenericResponse> obtenerActivas() {
-        return ResponseEntity.ok(GenericResponse.exito("Consulta realizada correctamente",
+        return ResponseEntity.ok(GenericResponse.exito(MENSAJE_CONSULTA_OK,
                 cuentaService.obtenerActivas()));
     }
 
     @PostMapping(value = "/saldo", consumes = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Consulta el saldo de una cuenta")
     public ResponseEntity<GenericResponse> consultarSaldo(@Valid @RequestBody CuentaConsultaRequest request) {
-        return ResponseEntity.ok(GenericResponse.exito("Consulta realizada correctamente",
+        return ResponseEntity.ok(GenericResponse.exito(MENSAJE_CONSULTA_OK,
                 cuentaService.consultarSaldo(request.getNumeroCuenta())));
     }
 

@@ -76,7 +76,12 @@ public class ProveedorPagoGestoPagoReal implements ProveedorPagoClient {
                     .mensajeProveedor("Error de comunicacion con GestoPago; pago en revision para conciliacion")
                     .build();
         } catch (GestoPagoAuthenticationException e) {
-            throw e;
+            log.error("Fallo de autenticacion con GestoPago para upc={}: {}", payload.getUpc(), e.getMessage());
+            return ResultadoProveedorPago.builder()
+                    .estado(EstadoResultado.RECHAZO_DEFINITIVO)
+                    .codigoProveedor("AUTH_ERROR")
+                    .mensajeProveedor("El proveedor rechazo la autenticacion (token invalido o expirado)")
+                    .build();
         } catch (Exception e) {
             if (tieneCausaTimeout(e)) {
                 return ResultadoProveedorPago.builder()

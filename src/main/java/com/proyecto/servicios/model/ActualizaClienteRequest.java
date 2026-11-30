@@ -33,9 +33,9 @@ public class ActualizaClienteRequest {
     private static final String LETRAS =
             "A-Za-z\u00C1\u00C9\u00CD\u00D3\u00DA\u00DC\u00D1\u00E1\u00E9\u00ED\u00F3\u00FA\u00FC\u00F1";
     /** Letras separadas por un espacio; si viene, no puede estar vacio. */
-    private static final String SOLO_LETRAS = "^[" + LETRAS + "]+( [" + LETRAS + "]+)*$";
+    private static final String SOLO_LETRAS = "^(?! )(?!.* {2})(?!.* $)[" + LETRAS + " ]+$";
     /** Igual que SOLO_LETRAS pero permite vaciar el campo (campos opcionales). */
-    private static final String SOLO_LETRAS_O_VACIO = "^([" + LETRAS + "]+( [" + LETRAS + "]+)*)?$";
+    private static final String SOLO_LETRAS_O_VACIO = "^(?! )(?!.* {2})(?!.* $)[" + LETRAS + " ]*$";
     /** Texto de direccion: al menos una letra o numero. */
     private static final String TEXTO_DIRECCION =
             "^(?=.*[" + LETRAS + "0-9])[" + LETRAS + "0-9 .,#/\u00B0'&-]+$";
@@ -51,23 +51,23 @@ public class ActualizaClienteRequest {
 
     // ----- Datos personales -----
 
-    @Size(min = 2, max = 50, message = "El nombre debe tener entre 2 y 50 caracteres")
+    @Size(min = 2, max = 53, message = "El nombre debe tener entre 2 y 53 caracteres")
     @Pattern(regexp = SOLO_LETRAS,
             message = "El nombre solo debe contener letras (sin numeros ni simbolos) y un espacio entre palabras")
     @Schema(example = "Juana")
     private String nombre;
 
-    @Size(max = 50, message = "El segundo nombre no puede tener mas de 50 caracteres")
+    @Size(max = 53, message = "El segundo nombre no puede tener mas de 53 caracteres")
     @Pattern(regexp = SOLO_LETRAS_O_VACIO,
             message = "El segundo nombre solo debe contener letras (sin numeros ni simbolos) y un espacio entre palabras")
     private String segundoNombre;
 
-    @Size(min = 2, max = 50, message = "El apellido paterno debe tener entre 2 y 50 caracteres")
+    @Size(min = 2, max = 53, message = "El apellido paterno debe tener entre 2 y 53 caracteres")
     @Pattern(regexp = SOLO_LETRAS,
             message = "El apellido paterno solo debe contener letras (sin numeros ni simbolos) y un espacio entre palabras")
     private String apellidoPaterno;
 
-    @Size(min = 2, max = 50, message = "El apellido materno debe tener entre 2 y 50 caracteres")
+    @Size(min = 2, max = 53, message = "El apellido materno debe tener entre 2 y 53 caracteres")
     @Pattern(regexp = SOLO_LETRAS,
             message = "El apellido materno solo debe contener letras (sin numeros ni simbolos) y un espacio entre palabras")
     private String apellidoMaterno;
@@ -86,16 +86,16 @@ public class ActualizaClienteRequest {
     // ----- Contacto -----
 
     @Size(max = 100, message = "El correo electronico no puede tener mas de 100 caracteres")
-    @Pattern(regexp = "^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}$",
+    @Pattern(regexp = "^[A-Za-z0-9._%+-]+@(?!\\.)(?!.*\\.\\.)[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$",
             message = "El correo electronico no tiene un formato valido (ejemplo: nombre@dominio.com)")
     private String correoElectronico;
 
-    @Pattern(regexp = "^\\d{10}$",
-            message = "El telefono movil debe contener exactamente 10 digitos, solo numeros")
+    @Pattern(regexp = "^[2-9]\\d{9}$",
+            message = "El telefono movil debe ser un numero mexicano valido de 10 digitos (iniciando con 2-9)")
     private String telefonoMovil;
 
-    @Pattern(regexp = "^\\d{10}$|^$",
-            message = "El telefono alternativo debe contener exactamente 10 digitos, solo numeros")
+    @Pattern(regexp = "^[2-9]\\d{9}$|^$",
+            message = "El telefono alternativo debe ser un numero mexicano valido de 10 digitos (iniciando con 2-9)")
     private String telefonoAlternativo;
 
     // ----- Datos laborales -----

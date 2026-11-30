@@ -1,5 +1,7 @@
 package com.proyecto.servicios.entity.sf;
 
+import java.time.ZoneId;
+
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -17,16 +19,16 @@ public class Cliente {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
 
-    @Column(name = "nombre", nullable = false, length = 50)
+    @Column(name = "nombre", nullable = false, length = 53)
     private String nombre;
 
-    @Column(name = "segundo_nombre", length = 50)
+    @Column(name = "segundo_nombre", length = 53)
     private String segundoNombre;
 
-    @Column(name = "apellido_paterno", nullable = false, length = 50)
+    @Column(name = "apellido_paterno", nullable = false, length = 53)
     private String apellidoPaterno;
 
-    @Column(name = "apellido_materno", nullable = false, length = 50)
+    @Column(name = "apellido_materno", nullable = false, length = 53)
     private String apellidoMaterno;
 
     @Column(name = "fecha_nacimiento", nullable = false)
@@ -76,13 +78,13 @@ public class Cliente {
 
     @PrePersist
     void onCreate() {
-        fechaRegistro = LocalDateTime.now();
-        fechaActualizacion = LocalDateTime.now();
+        fechaRegistro = LocalDateTime.now(ZoneId.systemDefault());
+        fechaActualizacion = LocalDateTime.now(ZoneId.systemDefault());
         if (activo == null) activo = true;
     }
 
     @PreUpdate
     void onUpdate() {
-        fechaActualizacion = LocalDateTime.now();
+        fechaActualizacion = LocalDateTime.now(ZoneId.systemDefault());
     }
 }

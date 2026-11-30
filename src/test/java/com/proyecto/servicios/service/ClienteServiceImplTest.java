@@ -127,6 +127,19 @@ class ClienteServiceImplTest {
     }
 
     @Test
+    void creaCliente_telefonoDuplicado_lanzaTelefonoDuplicadoException() {
+        ClienteRequest request = requestValido();
+        when(clienteRepository.findByCurp(anyString())).thenReturn(Optional.empty());
+        when(clienteRepository.findByRfc(anyString())).thenReturn(Optional.empty());
+        when(clienteRepository.findByCorreoElectronico(anyString())).thenReturn(Optional.empty());
+        when(clienteRepository.findByTelefonoMovil(request.getTelefonoMovil()))
+                .thenReturn(Optional.of(new Cliente()));
+
+        assertThrows(com.proyecto.servicios.exception.clientes.TelefonoDuplicadoException.class,
+                () -> service.creaCliente(request));
+    }
+
+    @Test
     void obtenerPorId_noExiste_lanzaClienteNoEncontradoException() {
         when(clienteRepository.findById(99)).thenReturn(Optional.empty());
         assertThrows(ClienteNoEncontradoException.class, () -> service.obtenerPorId(99));

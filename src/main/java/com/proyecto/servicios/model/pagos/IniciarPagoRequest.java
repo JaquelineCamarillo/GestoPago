@@ -64,7 +64,7 @@ public class IniciarPagoRequest {
     @Schema(example = "100.00", description = "Monto de la operacion (positivo, hasta 999999.99 y maximo 2 decimales)")
     private BigDecimal monto;
 
-    @Pattern(regexp = "^\\d{10}$", message = "El telefono debe tener exactamente 10 digitos numericos, sin espacios ni letras")
+    @Pattern(regexp = "^[2-9]\\d{9}$", message = "El telefono debe ser un numero mexicano valido de 10 digitos (iniciando con 2-9 sin lada internacional)")
     @Schema(example = "5555555551", description = "Telefono destino de 10 digitos (obligatorio en RECARGA; no permitido en SERVICIO)")
     private String telefono;
 
@@ -81,6 +81,15 @@ public class IniciarPagoRequest {
         boolean tieneTelefono = telefono != null && !telefono.isBlank();
         boolean tieneReferencia = referencia != null && !referencia.isBlank();
         return tieneTelefono && !tieneReferencia;
+    }
+
+    @JsonIgnore
+    @AssertTrue(message = "El numero de telefono no puede tener todos los digitos iguales ni ser ficticio")
+    public boolean isTelefonoNoRepetido() {
+        if (tipoPago != TipoPago.RECARGA || telefono == null) {
+            return true;
+        }
+        return !telefono.matches("^(\\d)\\1{9}$");
     }
 
     @JsonIgnore

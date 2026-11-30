@@ -1,0 +1,1 @@
+Coloca aqui los logos de proveedores como {idServicio}.png (o .jpg/.webp)

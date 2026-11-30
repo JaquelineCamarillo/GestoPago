@@ -1,5 +1,7 @@
 package com.proyecto.servicios.entity.gestopago;
 
+import java.time.ZoneId;
+
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -52,6 +54,6 @@ public class GestoPagoProducto {
     @PrePersist
     @PreUpdate
     void actualizarFecha() {
-        fechaActualizacion = LocalDateTime.now();
+        fechaActualizacion = LocalDateTime.now(ZoneId.systemDefault());
     }
 }

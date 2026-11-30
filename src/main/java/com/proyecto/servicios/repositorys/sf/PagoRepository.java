@@ -51,4 +51,7 @@ public interface PagoRepository extends JpaRepository<Pago, Integer> {
     );
 
     List<Pago> findByEstadoOrderByFechaCreacionAsc(EstadoPago estado);
+
+    /** Ultimos 100 pagos del cliente, del mas reciente al mas antiguo. */
+    List<Pago> findTop100ByClienteIdOrderByFechaCreacionDesc(Integer clienteId);
 }

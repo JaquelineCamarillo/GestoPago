@@ -1,5 +1,7 @@
 package com.proyecto.servicios.util;
 
+import java.time.ZoneId;
+
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.Optional;
@@ -47,6 +49,23 @@ public final class CurpValidador {
     public static Optional<String> validar(String valor) {
         String curp = normalizar(valor);
 
+        Optional<String> error = validarFormato(curp);
+        if (error.isEmpty()) {
+            error = validarFecha(curp);
+        }
+        if (error.isEmpty()) {
+            error = validarSexoEntidadYConsonantes(curp);
+        }
+        if (error.isEmpty()) {
+            error = validarHomoclave(curp);
+        }
+        if (error.isEmpty()) {
+            error = validarDigito(curp);
+        }
+        return error;
+    }
+
+    private static Optional<String> validarFormato(String curp) {
         if (curp == null || curp.isEmpty()) {
             return Optional.of("La CURP es obligatoria");
         }
@@ -56,12 +75,13 @@ public final class CurpValidador {
         if (!SOLO_ALFANUMERICO.matcher(curp).matches()) {
             return Optional.of("La CURP solo puede contener letras y numeros, sin espacios, acentos ni simbolos");
         }
-
-        String letras = curp.substring(0, 4);
-        if (!LETRAS_INICIALES.matcher(letras).matches()) {
+        if (!LETRAS_INICIALES.matcher(curp.substring(0, 4)).matches()) {
             return Optional.of("Las posiciones 1 a 4 de la CURP deben ser letras y la segunda debe ser vocal o X");
         }
+        return Optional.empty();
+    }
 
+    private static Optional<String> validarFecha(String curp) {
         String fecha = curp.substring(4, 10);
         if (!fecha.chars().allMatch(Character::isDigit)) {
             return Optional.of("Las posiciones 5 a 10 de la CURP deben ser la fecha de nacimiento en formato AAMMDD (solo numeros)");
@@ -72,37 +92,44 @@ public final class CurpValidador {
         } catch (DateTimeException e) {
             return Optional.of("La fecha de nacimiento dentro de la CURP (" + fecha + ") no es una fecha valida");
         }
-        if (nacimiento.isAfter(LocalDate.now())) {
+        if (nacimiento.isAfter(LocalDate.now(ZoneId.systemDefault()))) {
             return Optional.of("La fecha de nacimiento dentro de la CURP no puede ser futura");
         }
+        return Optional.empty();
+    }
 
+    private static Optional<String> validarSexoEntidadYConsonantes(String curp) {
         char sexo = curp.charAt(10);
         if (sexo != 'H' && sexo != 'M' && sexo != 'X') {
             return Optional.of("La posicion 11 de la CURP (sexo) debe ser H, M o X");
         }
-
         String entidad = curp.substring(11, 13);
         if (!ENTIDADES.contains(entidad)) {
             return Optional.of("La clave de entidad federativa '" + entidad
                     + "' (posiciones 12 y 13 de la CURP) no existe. Ejemplos validos: GT, JC, DF, MC, NE (nacido en el extranjero)");
         }
-
         if (!CONSONANTES.matcher(curp.substring(13, 16)).matches()) {
             return Optional.of("Las posiciones 14 a 16 de la CURP deben ser consonantes");
         }
+        return Optional.empty();
+    }
 
+    private static Optional<String> validarHomoclave(String curp) {
         char homoclave = curp.charAt(16);
         if (!Character.isLetterOrDigit(homoclave)) {
             return Optional.of("La posicion 17 de la CURP (homoclave) debe ser letra o numero");
         }
-        boolean nacioDespuesDel2000 = nacimiento.getYear() >= 2000;
+        boolean nacioDespuesDel2000 = fechaNacimiento(curp).getYear() >= 2000;
         if (nacioDespuesDel2000 && !Character.isLetter(homoclave)) {
             return Optional.of("La posicion 17 de la CURP debe ser una letra para personas nacidas del 2000 en adelante");
         }
         if (!nacioDespuesDel2000 && !Character.isDigit(homoclave)) {
             return Optional.of("La posicion 17 de la CURP debe ser un numero para personas nacidas antes del 2000");
         }
+        return Optional.empty();
+    }
 
+    private static Optional<String> validarDigito(String curp) {
         if (!Character.isDigit(curp.charAt(17))) {
             return Optional.of("La posicion 18 de la CURP (digito verificador) debe ser un numero");
         }
@@ -110,7 +137,6 @@ public final class CurpValidador {
             return Optional.of("El digito verificador de la CURP es incorrecto (deberia ser "
                     + digitoVerificador(curp) + ")");
         }
-
         return Optional.empty();
     }
 

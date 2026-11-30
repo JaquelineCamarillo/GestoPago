@@ -1,5 +1,7 @@
 package com.proyecto.servicios.service.Impl;
 
+import java.time.ZoneId;
+
 import com.proyecto.servicios.entity.sf.Cliente;
 import com.proyecto.servicios.entity.sf.Login;
 import com.proyecto.servicios.exception.clientes.ClienteNoEncontradoException;
@@ -117,7 +119,7 @@ public class LoginServiceImpl implements LoginService {
     @Transactional
     public void registrarActividad(Integer clienteId) {
         loginRepository.findByClienteId(clienteId).ifPresent(login -> {
-            login.setUltimaActividad(LocalDateTime.now());
+            login.setUltimaActividad(LocalDateTime.now(ZoneId.systemDefault()));
             loginRepository.save(login);
         });
     }
@@ -127,7 +129,7 @@ public class LoginServiceImpl implements LoginService {
     @Transactional
     public void cerrarSesionesInactivas() {
         List<Login> activos = loginRepository.findByActivoTrue();
-        LocalDateTime limite = LocalDateTime.now().minusMinutes(MINUTOS_INACTIVIDAD);
+        LocalDateTime limite = LocalDateTime.now(ZoneId.systemDefault()).minusMinutes(MINUTOS_INACTIVIDAD);
 
         for (Login login : activos) {
             if (login.getUltimaActividad() == null || login.getUltimaActividad().isBefore(limite)) {
@@ -142,7 +144,7 @@ public class LoginServiceImpl implements LoginService {
         String token = UUID.randomUUID().toString();
         login.setTokenCifrado(textEncryptor.encrypt(token));
         login.setActivo(true);
-        login.setUltimaActividad(LocalDateTime.now());
+        login.setUltimaActividad(LocalDateTime.now(ZoneId.systemDefault()));
         loginRepository.save(login);
         return new LoginResponse(login.getCliente().getId(), token, true);
     }

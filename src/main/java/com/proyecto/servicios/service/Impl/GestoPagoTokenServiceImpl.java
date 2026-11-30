@@ -1,5 +1,7 @@
 package com.proyecto.servicios.service.Impl;
 
+import java.time.ZoneId;
+
 import com.proyecto.servicios.client.GestoPagoAuthClient;
 import com.proyecto.servicios.entity.gestopago.GestoPagoToken;
 import com.proyecto.servicios.exception.gestopago.GestoPagoTokenUnavailableException;
@@ -32,6 +34,9 @@ public class GestoPagoTokenServiceImpl implements GestoPagoTokenService {
     @Value("${gestopago.auth.password}")
     private String password;
 
+    @Value("${gestopago.auth.static-token:}")
+    private String staticToken;
+
     public GestoPagoTokenServiceImpl(GestoPagoAuthClient gestoPagoAuthClient,
                                      GestoPagoTokenRepository tokenRepository,
                                      GestoPagoTokenMapper tokenMapper) {
@@ -43,6 +48,14 @@ public class GestoPagoTokenServiceImpl implements GestoPagoTokenService {
     @Override
     @Scheduled(fixedRateString = "${gestopago.auth.refresh-rate-ms:3600000}", initialDelay = 0)
     public void renovarToken() {
+        if (staticToken != null && !staticToken.isBlank()) {
+            log.info("GestoPago usando token estatico configurado; se omite renovacion automatica");
+            return;
+        }
+        if (idDistribuidor == null || idDistribuidor <= 0 || codigoDispositivo == null || codigoDispositivo.isBlank()) {
+            log.info("Renovacion automatica de token GestoPago omitida: credenciales de distribuidor no configuradas");
+            return;
+        }
         // Job programado: no debe tumbar la app, solo registrar el error para revision.
         try {
             autenticarYPersistir();
@@ -59,6 +72,15 @@ public class GestoPagoTokenServiceImpl implements GestoPagoTokenService {
 
     @Override
     public String obtenerTokenBearer() {
+        if (staticToken != null && !staticToken.isBlank()) {
+            return staticToken.trim();
+        }
+
+        if (idDistribuidor == null || idDistribuidor <= 0 || codigoDispositivo == null || codigoDispositivo.isBlank()) {
+            log.debug("No se solicita token Bearer a GestoPago: credenciales de distribuidor no configuradas");
+            return null;
+        }
+
         Optional<GestoPagoToken> tokenActivo = obtenerTokenActivo(idDistribuidor, codigoDispositivo);
 
         if (tokenActivo.isPresent() && !estaExpirado(tokenActivo.get())) {
@@ -114,6 +136,6 @@ public class GestoPagoTokenServiceImpl implements GestoPagoTokenService {
         }
         LocalDateTime expiraEn = token.getFechaActualizacion().plusSeconds(token.getExpiresIn());
         // Margen de seguridad de 60s para no usar un token que expira "a la mitad" de la llamada.
-        return LocalDateTime.now().plusSeconds(60).isAfter(expiraEn);
+        return LocalDateTime.now(ZoneId.systemDefault()).plusSeconds(60).isAfter(expiraEn);
     }
 }

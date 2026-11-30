@@ -1,5 +1,7 @@
 package com.proyecto.servicios.entity.sf;
 
+import java.time.ZoneId;
+
 import com.proyecto.servicios.enums.EstadoPago;
 import jakarta.persistence.*;
 import lombok.Getter;
@@ -42,13 +44,13 @@ public class PagoBitacora {
         this.estadoAnterior = estadoAnterior;
         this.estadoNuevo = estadoNuevo;
         this.detalle = detalle;
-        this.fechaRegistro = LocalDateTime.now();
+        this.fechaRegistro = LocalDateTime.now(ZoneId.systemDefault());
     }
 
     @PrePersist
     void onCreate() {
         if (fechaRegistro == null) {
-            fechaRegistro = LocalDateTime.now();
+            fechaRegistro = LocalDateTime.now(ZoneId.systemDefault());
         }
     }
 }
