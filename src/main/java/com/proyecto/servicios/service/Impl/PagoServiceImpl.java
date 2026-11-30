@@ -1,5 +1,7 @@
 package com.proyecto.servicios.service.Impl;
 
+import java.time.ZoneId;
+
 import com.proyecto.servicios.client.ProveedorPagoClient;
 import com.proyecto.servicios.entity.sf.Cliente;
 import com.proyecto.servicios.entity.sf.Cuenta;
@@ -21,13 +23,18 @@ import com.proyecto.servicios.model.pagos.ConfirmarPagoRequest;
 import com.proyecto.servicios.model.pagos.ConsultarPagoRequest;
 import com.proyecto.servicios.model.pagos.IniciarPagoRequest;
 import com.proyecto.servicios.model.pagos.PagoResponse;
+import com.proyecto.servicios.model.pagos.ValidacionReferenciaResponse;
+import com.proyecto.servicios.model.pagos.PerfilClienteResponse;
+import com.proyecto.servicios.model.pagos.SesionClienteRequest;
 import com.proyecto.servicios.repositorys.sf.ClienteRepository;
 import com.proyecto.servicios.repositorys.sf.CuentaRepository;
 import com.proyecto.servicios.repositorys.sf.PagoRepository;
+import com.proyecto.servicios.service.EmailService;
 import com.proyecto.servicios.service.GestoPagoProductService;
 import com.proyecto.servicios.service.NotificadorCodigo;
 import com.proyecto.servicios.service.PagoService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
@@ -74,7 +81,9 @@ public class PagoServiceImpl implements PagoService {
     private final TextEncryptor textEncryptor;
     private final PagoTransaccionHelper transaccionHelper;
     private final String unidadComercial;
+    private final EmailService emailService;
 
+    @Autowired
     public PagoServiceImpl(ClienteRepository clienteRepository,
                            CuentaRepository cuentaRepository,
                            PagoRepository pagoRepository,
@@ -83,7 +92,8 @@ public class PagoServiceImpl implements PagoService {
                            NotificadorCodigo notificadorCodigo,
                            TextEncryptor textEncryptor,
                            PagoTransaccionHelper transaccionHelper,
-                           @Value("${gestopago.pagos.unidad:083}") String unidadComercial) {
+                           @Value("${gestopago.pagos.unidad:083}") String unidadComercial,
+                           @Autowired(required = false) EmailService emailService) {
         this.clienteRepository = clienteRepository;
         this.cuentaRepository = cuentaRepository;
         this.pagoRepository = pagoRepository;
@@ -93,6 +103,20 @@ public class PagoServiceImpl implements PagoService {
         this.textEncryptor = textEncryptor;
         this.transaccionHelper = transaccionHelper;
         this.unidadComercial = unidadComercial;
+        this.emailService = emailService;
+    }
+
+    public PagoServiceImpl(ClienteRepository clienteRepository,
+                           CuentaRepository cuentaRepository,
+                           PagoRepository pagoRepository,
+                           GestoPagoProductService gestoPagoProductService,
+                           ProveedorPagoClient proveedorPagoClient,
+                           NotificadorCodigo notificadorCodigo,
+                           TextEncryptor textEncryptor,
+                           PagoTransaccionHelper transaccionHelper,
+                           String unidadComercial) {
+        this(clienteRepository, cuentaRepository, pagoRepository, gestoPagoProductService,
+                proveedorPagoClient, notificadorCodigo, textEncryptor, transaccionHelper, unidadComercial, null);
     }
 
     // ----------------------------------------------------------------- 1. Iniciar
@@ -100,6 +124,63 @@ public class PagoServiceImpl implements PagoService {
     @Override
     @Transactional
     public PagoResponse iniciarPago(IniciarPagoRequest request) {
+        SolicitudValidada solicitud = validarSolicitud(request);
+        Cliente cliente = solicitud.cliente();
+        Cuenta cuenta = solicitud.cuenta();
+        String numeroCuenta = solicitud.numeroCuenta();
+        GestoPagoProductoResponse producto = solicitud.producto();
+        BigDecimal monto = solicitud.monto();
+        String telefono = solicitud.telefono();
+        String referencia = solicitud.referencia();
+
+        String trace = generarTraceUnico();
+        String codigoPlano = generarCodigoSeisDigitos();
+        LocalDateTime ahora = LocalDateTime.now(ZoneId.systemDefault());
+
+        Pago pago = new Pago();
+        pago.setCliente(cliente);
+        pago.setCuenta(cuenta);
+        pago.setNumeroCuenta(numeroCuenta);
+        pago.setTipoPago(request.getTipoPago());
+        pago.setIdServicio(request.getIdServicio());
+        pago.setIdProducto(request.getIdProd());
+        pago.setNombreServicio(producto.getNombreServicio());
+        pago.setNombreProducto(producto.getNombreProducto());
+        pago.setMonto(monto);
+        pago.setTelefono(telefono);
+        pago.setReferencia(referencia);
+        pago.setTrace(trace);
+        pago.setHoraLocal(ahora.format(FORMATO_HORA_LOCAL));
+        pago.setUnidad(unidadComercial);
+        pago.setEstado(EstadoPago.PENDIENTE_CONFIRMACION);
+        pago.setCodigoCifrado(textEncryptor.encrypt(codigoPlano));
+        pago.setCodigoExpiracion(ahora.plusMinutes(MINUTOS_VIGENCIA_CODIGO));
+        pago.setIntentosCodigo(0);
+        pago.setMontoRetenido(false);
+
+        pago = pagoRepository.save(pago);
+        transaccionHelper.registrarBitacora(pago, null, EstadoPago.PENDIENTE_CONFIRMACION,
+                "Solicitud de pago iniciada. Código de confirmación enviado al correo del titular.");
+
+        String nombreProd = (pago.getNombreProducto() != null && !pago.getNombreProducto().isBlank())
+                ? pago.getNombreProducto()
+                : pago.getNombreServicio();
+        String codigoDemo = notificadorCodigo.enviarCodigoConfirmacion(cliente, pago.getId(), codigoPlano, nombreProd, pago.getMonto());
+
+        log.info("Pago iniciado id={}, clienteId={}, cuenta={}, trace={}, monto={}, estado={}",
+                pago.getId(), cliente.getId(), numeroCuenta, trace, monto, pago.getEstado());
+
+        return transaccionHelper.construirResponse(pago, cuenta, codigoDemo);
+    }
+
+    /** Resultado de las validaciones comunes a iniciar un pago y a validar una referencia. */
+    private record SolicitudValidada(Cliente cliente, Cuenta cuenta, String numeroCuenta,
+                                     GestoPagoProductoResponse producto, BigDecimal monto,
+                                     String telefono, String referencia) {
+    }
+
+    /** Sesion, cliente, cuenta, catalogo, saldo y duplicados. No escribe nada (salvo refrescar la sesion). */
+    private SolicitudValidada validarSolicitud(IniciarPagoRequest request) {
         Cliente cliente = clienteRepository.findById(request.getIdUser())
                 .orElseThrow(() -> new ClienteNoEncontradoException("No existe un cliente con id: " + request.getIdUser()));
 
@@ -141,7 +222,7 @@ public class PagoServiceImpl implements PagoService {
                 ? request.getReferencia().trim().toUpperCase(Locale.ROOT) : null;
 
         // Prevencion de solicitudes duplicadas en ventana de tiempo
-        LocalDateTime limiteVentana = LocalDateTime.now().minusMinutes(MINUTOS_VENTANA_DUPLICADOS);
+        LocalDateTime limiteVentana = LocalDateTime.now(ZoneId.systemDefault()).minusMinutes(MINUTOS_VENTANA_DUPLICADOS);
         List<EstadoPago> estadosActivos = List.of(
                 EstadoPago.PENDIENTE_CONFIRMACION,
                 EstadoPago.EN_PROCESO,
@@ -155,41 +236,65 @@ public class PagoServiceImpl implements PagoService {
                     + "para la misma cuenta, producto, destino y monto en los ultimos " + MINUTOS_VENTANA_DUPLICADOS + " minutos");
         }
 
-        String trace = generarTraceUnico();
-        String codigoPlano = generarCodigoSeisDigitos();
-        LocalDateTime ahora = LocalDateTime.now();
+        return new SolicitudValidada(cliente, cuenta, numeroCuenta, producto, monto, telefono, referencia);
+    }
 
-        Pago pago = new Pago();
-        pago.setCliente(cliente);
-        pago.setCuenta(cuenta);
-        pago.setNumeroCuenta(numeroCuenta);
-        pago.setTipoPago(request.getTipoPago());
-        pago.setIdServicio(request.getIdServicio());
-        pago.setIdProducto(request.getIdProd());
-        pago.setNombreServicio(producto.getNombreServicio());
-        pago.setNombreProducto(producto.getNombreProducto());
-        pago.setMonto(monto);
-        pago.setTelefono(telefono);
-        pago.setReferencia(referencia);
-        pago.setTrace(trace);
-        pago.setHoraLocal(ahora.format(FORMATO_HORA_LOCAL));
-        pago.setUnidad(unidadComercial);
-        pago.setEstado(EstadoPago.PENDIENTE_CONFIRMACION);
-        pago.setCodigoCifrado(textEncryptor.encrypt(codigoPlano));
-        pago.setCodigoExpiracion(ahora.plusMinutes(MINUTOS_VIGENCIA_CODIGO));
-        pago.setIntentosCodigo(0);
-        pago.setMontoRetenido(false);
+    @Override
+    @Transactional
+    public ValidacionReferenciaResponse validarReferencia(IniciarPagoRequest request) {
+        SolicitudValidada solicitud = validarSolicitud(request);
+        GestoPagoProductoResponse producto = solicitud.producto();
+        return ValidacionReferenciaResponse.builder()
+                .valida(true)
+                .tipoPago(request.getTipoPago())
+                .idServicio(producto.getIdServicio())
+                .idProd(producto.getIdProducto())
+                .nombreServicio(producto.getNombreServicio())
+                .nombreProducto(producto.getNombreProducto())
+                .tipoReferencia(producto.getTipoReferencia())
+                .leyenda(producto.getLeyenda())
+                .referencia(solicitud.referencia())
+                .telefono(solicitud.telefono())
+                .monto(solicitud.monto())
+                .numeroCuenta(solicitud.numeroCuenta())
+                .saldoDisponible(PagoTransaccionHelper.aBigDecimal(solicitud.cuenta().getSaldo()))
+                .build();
+    }
 
-        pago = pagoRepository.save(pago);
-        transaccionHelper.registrarBitacora(pago, null, EstadoPago.PENDIENTE_CONFIRMACION,
-                "Solicitud de pago iniciada (trace=" + trace + "); codigo de 6 digitos generado con vigencia de 5 minutos");
+    // -------------------------------------------------------- Historial y perfil
 
-        String codigoDemo = notificadorCodigo.enviarCodigoConfirmacion(cliente, pago.getId(), codigoPlano);
+    @Override
+    @Transactional
+    public List<PagoResponse> listarHistorial(SesionClienteRequest request) {
+        transaccionHelper.validarYRefrescarSesion(request.getClienteId(), request.getTokenSesion());
+        return pagoRepository.findTop100ByClienteIdOrderByFechaCreacionDesc(request.getClienteId()).stream()
+                .map(pago -> transaccionHelper.construirResponse(pago, pago.getCuenta(), null))
+                .toList();
+    }
 
-        log.info("Pago iniciado id={}, clienteId={}, cuenta={}, trace={}, monto={}, estado={}",
-                pago.getId(), cliente.getId(), numeroCuenta, trace, monto, pago.getEstado());
+    @Override
+    @Transactional
+    public PerfilClienteResponse obtenerPerfil(SesionClienteRequest request) {
+        Cliente cliente = clienteRepository.findById(request.getClienteId())
+                .orElseThrow(() -> new ClienteNoEncontradoException("No existe un cliente con id: " + request.getClienteId()));
+        transaccionHelper.validarYRefrescarSesion(cliente.getId(), request.getTokenSesion());
+        Cuenta cuenta = cuentaRepository.findByClienteId(cliente.getId())
+                .orElseThrow(() -> new CuentaNoEncontradaException("del cliente " + cliente.getId()));
 
-        return transaccionHelper.construirResponse(pago, cuenta, codigoDemo);
+        String nombreCompleto = java.util.stream.Stream.of(cliente.getNombre(), cliente.getSegundoNombre(),
+                        cliente.getApellidoPaterno(), cliente.getApellidoMaterno())
+                .filter(parte -> parte != null && !parte.isBlank())
+                .collect(java.util.stream.Collectors.joining(" "));
+
+        return PerfilClienteResponse.builder()
+                .clienteId(cliente.getId())
+                .nombreCompleto(nombreCompleto)
+                .correoElectronico(cliente.getCorreoElectronico())
+                .numeroCuenta(cuenta.getNumeroCuenta())
+                .estatusCuenta(cuenta.getEstatus())
+                .saldoDisponible(PagoTransaccionHelper.aBigDecimal(cuenta.getSaldo()))
+                .saldoRetenido(PagoTransaccionHelper.aBigDecimal(cuenta.getSaldoRetenido()))
+                .build();
     }
 
     // --------------------------------------------------------------- 2. Confirmar
@@ -210,7 +315,25 @@ public class PagoServiceImpl implements PagoService {
 
         ResultadoProveedorPago resultado = proveedorPagoClient.enviarTransaccion(payload);
 
-        return transaccionHelper.aplicarResultadoProveedor(request.getPagoId(), resultado);
+        PagoResponse response = transaccionHelper.aplicarResultadoProveedor(request.getPagoId(), resultado);
+
+        // Envío del ticket generado al correo con Brevo (incluso si está en proceso o si se rechazó con el motivo):
+        if (emailService != null) {
+            try {
+                pagoRepository.findById(request.getPagoId()).ifPresent(pago -> {
+                    String motivoRechazo = (pago.getEstado() == EstadoPago.COMPLETADO)
+                            ? null
+                            : (pago.getMensajeProveedor() != null && !pago.getMensajeProveedor().isBlank()
+                                    ? pago.getMensajeProveedor()
+                                    : resultado.getMensajeProveedor());
+                    emailService.enviarComprobantePago(pago.getCliente(), pago, motivoRechazo);
+                });
+            } catch (Exception e) {
+                log.warn("No se pudo despachar el comprobante por correo con Brevo: {}", e.getMessage());
+            }
+        }
+
+        return response;
     }
 
     // --------------------------------------------------------------- 3. Consultar
@@ -225,7 +348,7 @@ public class PagoServiceImpl implements PagoService {
 
         // Si el pago seguia en PENDIENTE_CONFIRMACION y ya vencio su codigo, se marca EXPIRADO al consultarlo
         if (pago.getEstado() == EstadoPago.PENDIENTE_CONFIRMACION
-                && LocalDateTime.now().isAfter(pago.getCodigoExpiracion())) {
+                && LocalDateTime.now(ZoneId.systemDefault()).isAfter(pago.getCodigoExpiracion())) {
             transaccionHelper.cambiarEstado(pago, EstadoPago.EXPIRADO,
                     "El codigo de confirmacion expiro sin ser confirmado dentro de los 5 minutos");
         }
@@ -268,7 +391,7 @@ public class PagoServiceImpl implements PagoService {
             return;
         }
 
-        LocalDateTime ahora = LocalDateTime.now();
+        LocalDateTime ahora = LocalDateTime.now(ZoneId.systemDefault());
         for (Pago pago : pendientes) {
             try {
                 LocalDateTime referenciaTiempo = pago.getFechaConfirmacion() != null
