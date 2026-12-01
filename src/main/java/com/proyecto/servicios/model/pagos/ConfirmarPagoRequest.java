@@ -33,4 +33,7 @@ public class ConfirmarPagoRequest {
     @Pattern(regexp = "^\\d{6}$", message = "El codigo de confirmacion debe tener exactamente 6 digitos numericos")
     @Schema(example = "123456", description = "Codigo de segunda verificacion de 6 digitos")
     private String codigo;
+
+    @Schema(example = "false", description = "Indica si el pago fue autorizado mediante biometria hardware del dispositivo movil")
+    private Boolean autorizadoConBiometria;
 }

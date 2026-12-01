@@ -320,7 +320,8 @@ public class PagoServiceImpl implements PagoService {
     @Override
     public PagoResponse confirmarPago(ConfirmarPagoRequest request) {
         GestoPagoSendTxPayload payload = transaccionHelper.validarCodigoYRetenerSaldo(
-                request.getPagoId(), request.getTokenSesion(), request.getCodigo());
+                request.getPagoId(), request.getTokenSesion(), request.getCodigo(),
+                Boolean.TRUE.equals(request.getAutorizadoConBiometria()));
 
         ResultadoProveedorPago resultado = proveedorPagoClient.enviarTransaccion(payload);
 

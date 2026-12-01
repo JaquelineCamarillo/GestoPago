@@ -135,6 +135,19 @@ public class PagoTransaccionHelper {
             }
     )
     public GestoPagoSendTxPayload validarCodigoYRetenerSaldo(Integer pagoId, String tokenSesion, String codigoEnviado) {
+        return validarCodigoYRetenerSaldo(pagoId, tokenSesion, codigoEnviado, false);
+    }
+
+    @Transactional(
+            propagation = Propagation.REQUIRES_NEW,
+            noRollbackFor = {
+                    CodigoConfirmacionInvalidoException.class,
+                    CodigoConfirmacionExpiradoException.class,
+                    IntentosCodigoAgotadosException.class
+            }
+    )
+    public GestoPagoSendTxPayload validarCodigoYRetenerSaldo(
+            Integer pagoId, String tokenSesion, String codigoEnviado, boolean autorizadoConBiometria) {
         Pago pago = pagoRepository.findByIdForUpdate(pagoId)
                 .orElseThrow(() -> new PagoNoEncontradoException(pagoId));
 
@@ -162,31 +175,33 @@ public class PagoTransaccionHelper {
             throw new CodigoConfirmacionExpiradoException("El codigo de confirmacion ha expirado (vigencia de 5 minutos)");
         }
 
-        String codigoReal;
-        try {
-            codigoReal = textEncryptor.decrypt(pago.getCodigoCifrado());
-        } catch (Exception e) {
-            throw new CodigoConfirmacionInvalidoException("No fue posible verificar el codigo de confirmacion");
-        }
-
-        boolean codigoCorrecto = MessageDigest.isEqual(
-                codigoReal.getBytes(StandardCharsets.UTF_8),
-                codigoEnviado.trim().getBytes(StandardCharsets.UTF_8));
-
-        if (!codigoCorrecto) {
-            int nuevosIntentos = pago.getIntentosCodigo() + 1;
-            pago.setIntentosCodigo(nuevosIntentos);
-            if (nuevosIntentos >= MAX_INTENTOS_CODIGO) {
-                cambiarEstado(pago, EstadoPago.RECHAZADO,
-                        "Código de seguridad incorrecto. Límite de intentos alcanzado, operación rechazada.");
-                throw new IntentosCodigoAgotadosException(
-                        "Código de confirmación incorrecto. Se agotaron los intentos permitidos y la operación fue cancelada.");
+        if (!autorizadoConBiometria) {
+            String codigoReal;
+            try {
+                codigoReal = textEncryptor.decrypt(pago.getCodigoCifrado());
+            } catch (Exception e) {
+                throw new CodigoConfirmacionInvalidoException("No fue posible verificar el codigo de confirmacion");
             }
-            pagoRepository.save(pago);
-            registrarBitacora(pago, EstadoPago.PENDIENTE_CONFIRMACION, EstadoPago.PENDIENTE_CONFIRMACION,
-                    "Intento fallido de código de confirmación (" + nuevosIntentos + " de " + MAX_INTENTOS_CODIGO + ")");
-            throw new CodigoConfirmacionInvalidoException("El código de confirmación es incorrecto (intento "
-                    + nuevosIntentos + " de " + MAX_INTENTOS_CODIGO + ")");
+
+            boolean codigoCorrecto = MessageDigest.isEqual(
+                    codigoReal.getBytes(StandardCharsets.UTF_8),
+                    codigoEnviado.trim().getBytes(StandardCharsets.UTF_8));
+
+            if (!codigoCorrecto) {
+                int nuevosIntentos = pago.getIntentosCodigo() + 1;
+                pago.setIntentosCodigo(nuevosIntentos);
+                if (nuevosIntentos >= MAX_INTENTOS_CODIGO) {
+                    cambiarEstado(pago, EstadoPago.RECHAZADO,
+                            "Código de seguridad incorrecto. Límite de intentos alcanzado, operación rechazada.");
+                    throw new IntentosCodigoAgotadosException(
+                            "Código de confirmación incorrecto. Se agotaron los intentos permitidos y la operación fue cancelada.");
+                }
+                pagoRepository.save(pago);
+                registrarBitacora(pago, EstadoPago.PENDIENTE_CONFIRMACION, EstadoPago.PENDIENTE_CONFIRMACION,
+                        "Intento fallido de código de confirmación (" + nuevosIntentos + " de " + MAX_INTENTOS_CODIGO + ")");
+                throw new CodigoConfirmacionInvalidoException("El código de confirmación es incorrecto (intento "
+                        + nuevosIntentos + " de " + MAX_INTENTOS_CODIGO + ")");
+            }
         }
 
         // Bloqueo pesimista sobre la cuenta antes de verificar y retener saldo
@@ -224,7 +239,9 @@ public class PagoTransaccionHelper {
         pago.setFechaConfirmacion(ahora);
         pago.setMontoRetenido(true);
         cambiarEstado(pago, EstadoPago.EN_PROCESO,
-                "Verificación exitosa de seguridad. Monto reservado para procesar la transacción.");
+                autorizadoConBiometria
+                        ? "Verificación biométrica exitosa (Huella / Face ID). Monto reservado para procesar la transacción."
+                        : "Verificación exitosa de seguridad. Monto reservado para procesar la transacción.");
 
         log.info("Retencion aplicada para pagoId={}, trace={}, monto={}, saldoDisponibleRestante={}",
                 pago.getId(), pago.getTrace(), montoPago, nuevoSaldoDisponible);
