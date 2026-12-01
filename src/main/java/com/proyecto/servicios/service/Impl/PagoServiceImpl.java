@@ -330,7 +330,7 @@ public class PagoServiceImpl implements PagoService {
         // Envío del ticket generado al correo con Brevo (incluso si está en proceso o si se rechazó con el motivo):
         if (emailService != null) {
             try {
-                pagoRepository.findById(request.getPagoId()).ifPresent(pago -> {
+                pagoRepository.findByIdConCliente(request.getPagoId()).ifPresent(pago -> {
                     if (pago.getLeyendaProveedor() == null || pago.getLeyendaProveedor().isBlank()) {
                         String leyendaCatalogo = resolverLeyendaProducto(
                                 pago.getIdServicio(), pago.getIdProducto(), null);

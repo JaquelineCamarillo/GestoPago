@@ -20,6 +20,9 @@ public interface PagoRepository extends JpaRepository<Pago, Integer> {
 
     Optional<Pago> findByTrace(String trace);
 
+    @Query("SELECT p FROM Pago p JOIN FETCH p.cliente WHERE p.id = :id")
+    Optional<Pago> findByIdConCliente(@Param("id") Integer id);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Pago p WHERE p.id = :id")
     Optional<Pago> findByIdForUpdate(@Param("id") Integer id);
