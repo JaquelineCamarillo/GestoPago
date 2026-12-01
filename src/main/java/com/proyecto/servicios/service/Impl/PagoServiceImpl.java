@@ -146,6 +146,9 @@ public class PagoServiceImpl implements PagoService {
         pago.setIdProducto(request.getIdProd());
         pago.setNombreServicio(producto.getNombreServicio());
         pago.setNombreProducto(producto.getNombreProducto());
+        if (producto.getLeyenda() != null && !producto.getLeyenda().isBlank()) {
+            pago.setLeyendaProveedor(producto.getLeyenda().trim());
+        }
         pago.setMonto(monto);
         pago.setTelefono(telefono);
         pago.setReferencia(referencia);

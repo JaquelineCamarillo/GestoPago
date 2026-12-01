@@ -21,7 +21,7 @@ import java.security.SecureRandom;
  * - En caso contrario -> CODIGO=06 (La transaccion fue aplicada exitosamente -> COMPLETADO).
  */
 @Component
-@ConditionalOnProperty(name = "gestopago.pagos.proveedor", havingValue = "simulado", matchIfMissing = true)
+@ConditionalOnProperty(name = "gestopago.pagos.proveedor", havingValue = "simulado")
 @Slf4j
 public class ProveedorPagoSimulado implements ProveedorPagoClient {
 

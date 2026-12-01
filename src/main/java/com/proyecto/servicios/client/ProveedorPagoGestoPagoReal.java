@@ -25,7 +25,7 @@ import java.util.function.Function;
  * Jamas registra en logs el token ni el payload cifrado completo.
  */
 @Component
-@ConditionalOnProperty(name = "gestopago.pagos.proveedor", havingValue = "real")
+@ConditionalOnProperty(name = "gestopago.pagos.proveedor", havingValue = "real", matchIfMissing = true)
 @Slf4j
 public class ProveedorPagoGestoPagoReal implements ProveedorPagoClient {
 
@@ -49,13 +49,12 @@ public class ProveedorPagoGestoPagoReal implements ProveedorPagoClient {
 
     @Override
     public ResultadoProveedorPago enviarTransaccion(GestoPagoSendTxPayload payload) {
-        String signed = aesCipher.cifrarPayload(payload);
-        String random = String.valueOf(System.currentTimeMillis());
-
         log.info("Invocando sendTx.do en GestoPago para upc={}, idServicio={}, idProducto={}",
                 payload.getUpc(), payload.getIdServicio(), payload.getIdProducto());
 
         try {
+            String signed = aesCipher.cifrarPayload(payload);
+            String random = String.valueOf(System.currentTimeMillis());
             GestoPagoSendTxXmlResponse xml = invocarConReintentoToken(
                     auth -> gestoPagoTxClient.sendTx(auth, random, signed));
             return interpretarRespuestaSendTx(xml);
@@ -101,12 +100,11 @@ public class ProveedorPagoGestoPagoReal implements ProveedorPagoClient {
 
     @Override
     public ResultadoProveedorPago confirmarTransaccion(GestoPagoSendTxPayload payload) {
-        String signed = aesCipher.cifrarPayload(payload);
-        String random = String.valueOf(System.currentTimeMillis());
-
         log.info("Invocando confirmTx.do en GestoPago para conciliar upc={}", payload.getUpc());
 
         try {
+            String signed = aesCipher.cifrarPayload(payload);
+            String random = String.valueOf(System.currentTimeMillis());
             GestoPagoSendTxXmlResponse xml = invocarConReintentoToken(
                     auth -> gestoPagoTxClient.confirmTx(auth, random, signed));
             return interpretarRespuestaConfirmTx(xml);

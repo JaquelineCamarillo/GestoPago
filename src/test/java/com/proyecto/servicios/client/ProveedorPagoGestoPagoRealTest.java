@@ -154,11 +154,13 @@ class ProveedorPagoGestoPagoRealTest {
     }
 
     @Test
-    void enviar_errorDeAutenticacion_sePropaga() {
+    void enviar_errorDeAutenticacion_devuelveRechazoDefinitivo() {
         when(txClient.sendTx(anyString(), anyString(), anyString()))
                 .thenThrow(new GestoPagoAuthenticationException(Motivo.PASSWORD_INVALIDO));
 
-        assertThrows(GestoPagoAuthenticationException.class, () -> proveedor.enviarTransaccion(payload));
+        ResultadoProveedorPago r = proveedor.enviarTransaccion(payload);
+        assertEquals(EstadoResultado.RECHAZO_DEFINITIVO, r.getEstado());
+        assertEquals("AUTH_ERROR", r.getCodigoProveedor());
     }
 
     @Test

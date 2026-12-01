@@ -260,7 +260,7 @@ public class PagoTransaccionHelper {
         if (resultado.getPin() != null) {
             pago.setPinProveedor(resultado.getPin());
         }
-        if (resultado.getLegend() != null) {
+        if (resultado.getLegend() != null && !resultado.getLegend().isBlank()) {
             pago.setLeyendaProveedor(resultado.getLegend());
         }
 
