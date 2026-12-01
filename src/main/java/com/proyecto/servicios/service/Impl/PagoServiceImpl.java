@@ -26,6 +26,7 @@ import com.proyecto.servicios.model.pagos.PagoResponse;
 import com.proyecto.servicios.model.pagos.ValidacionReferenciaResponse;
 import com.proyecto.servicios.model.pagos.PerfilClienteResponse;
 import com.proyecto.servicios.model.pagos.SesionClienteRequest;
+import com.proyecto.servicios.repositorys.gestopago.GestoPagoProductoRepository;
 import com.proyecto.servicios.repositorys.sf.ClienteRepository;
 import com.proyecto.servicios.repositorys.sf.CuentaRepository;
 import com.proyecto.servicios.repositorys.sf.PagoRepository;
@@ -82,6 +83,7 @@ public class PagoServiceImpl implements PagoService {
     private final PagoTransaccionHelper transaccionHelper;
     private final String unidadComercial;
     private final EmailService emailService;
+    private final GestoPagoProductoRepository productoRepository;
 
     @Autowired
     public PagoServiceImpl(ClienteRepository clienteRepository,
@@ -93,7 +95,8 @@ public class PagoServiceImpl implements PagoService {
                            TextEncryptor textEncryptor,
                            PagoTransaccionHelper transaccionHelper,
                            @Value("${gestopago.pagos.unidad:083}") String unidadComercial,
-                           @Autowired(required = false) EmailService emailService) {
+                           @Autowired(required = false) EmailService emailService,
+                           @Autowired(required = false) GestoPagoProductoRepository productoRepository) {
         this.clienteRepository = clienteRepository;
         this.cuentaRepository = cuentaRepository;
         this.pagoRepository = pagoRepository;
@@ -104,6 +107,7 @@ public class PagoServiceImpl implements PagoService {
         this.transaccionHelper = transaccionHelper;
         this.unidadComercial = unidadComercial;
         this.emailService = emailService;
+        this.productoRepository = productoRepository;
     }
 
     public PagoServiceImpl(ClienteRepository clienteRepository,
@@ -116,7 +120,7 @@ public class PagoServiceImpl implements PagoService {
                            PagoTransaccionHelper transaccionHelper,
                            String unidadComercial) {
         this(clienteRepository, cuentaRepository, pagoRepository, gestoPagoProductService,
-                proveedorPagoClient, notificadorCodigo, textEncryptor, transaccionHelper, unidadComercial, null);
+                proveedorPagoClient, notificadorCodigo, textEncryptor, transaccionHelper, unidadComercial, null, null);
     }
 
     // ----------------------------------------------------------------- 1. Iniciar
@@ -146,8 +150,10 @@ public class PagoServiceImpl implements PagoService {
         pago.setIdProducto(request.getIdProd());
         pago.setNombreServicio(producto.getNombreServicio());
         pago.setNombreProducto(producto.getNombreProducto());
-        if (producto.getLeyenda() != null && !producto.getLeyenda().isBlank()) {
-            pago.setLeyendaProveedor(producto.getLeyenda().trim());
+        String leyendaInicial = resolverLeyendaProducto(
+                request.getIdServicio(), request.getIdProd(), producto.getLeyenda());
+        if (leyendaInicial != null) {
+            pago.setLeyendaProveedor(leyendaInicial);
         }
         pago.setMonto(monto);
         pago.setTelefono(telefono);
@@ -255,7 +261,7 @@ public class PagoServiceImpl implements PagoService {
                 .nombreServicio(producto.getNombreServicio())
                 .nombreProducto(producto.getNombreProducto())
                 .tipoReferencia(producto.getTipoReferencia())
-                .leyenda(producto.getLeyenda())
+                .leyenda(resolverLeyendaProducto(producto.getIdServicio(), producto.getIdProducto(), producto.getLeyenda()))
                 .referencia(solicitud.referencia())
                 .telefono(solicitud.telefono())
                 .monto(solicitud.monto())
@@ -324,6 +330,14 @@ public class PagoServiceImpl implements PagoService {
         if (emailService != null) {
             try {
                 pagoRepository.findById(request.getPagoId()).ifPresent(pago -> {
+                    if (pago.getLeyendaProveedor() == null || pago.getLeyendaProveedor().isBlank()) {
+                        String leyendaCatalogo = resolverLeyendaProducto(
+                                pago.getIdServicio(), pago.getIdProducto(), null);
+                        if (leyendaCatalogo != null) {
+                            pago.setLeyendaProveedor(leyendaCatalogo);
+                            pagoRepository.save(pago);
+                        }
+                    }
                     String motivoRechazo = (pago.getEstado() == EstadoPago.COMPLETADO)
                             ? null
                             : (pago.getMensajeProveedor() != null && !pago.getMensajeProveedor().isBlank()
@@ -465,6 +479,18 @@ public class PagoServiceImpl implements PagoService {
         }
 
         return producto;
+    }
+
+    private String resolverLeyendaProducto(Integer idServicio, Integer idProducto, String leyendaActual) {
+        if (leyendaActual != null && !leyendaActual.isBlank()) {
+            return leyendaActual.trim();
+        }
+        if (productoRepository == null || idServicio == null || idProducto == null) {
+            return null;
+        }
+        return productoRepository.findByIdProductoAndIdServicio(idProducto, idServicio)
+                .map(p -> p.getLegend() != null && !p.getLegend().isBlank() ? p.getLegend().trim() : null)
+                .orElse(null);
     }
 
     private BigDecimal parsearPrecio(String precioTexto) {

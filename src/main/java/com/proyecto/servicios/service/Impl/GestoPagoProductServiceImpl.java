@@ -103,9 +103,29 @@ public class GestoPagoProductServiceImpl implements GestoPagoProductService {
     public List<GestoPagoProductoResponse> listarProductosDisponibles(Integer tipoFront) {
         List<GestoPagoProductoResponse> catalogo = leerDesdeRedis();
 
-        if (catalogo != null) {
+        if (catalogo != null && !catalogo.isEmpty()) {
+            boolean tieneLeyendas = catalogo.stream()
+                    .anyMatch(p -> p.getLeyenda() != null && !p.getLeyenda().isBlank());
+            if (!tieneLeyendas) {
+                List<GestoPagoProductoResponse> desdeBd = productoRepository.findByActivoTrue().stream()
+                        .map(this::aResponse)
+                        .collect(Collectors.toList());
+                boolean bdTieneLeyendas = desdeBd.stream()
+                        .anyMatch(p -> p.getLeyenda() != null && !p.getLeyenda().isBlank());
+                if (bdTieneLeyendas) {
+                    log.info("Cache Redis sin leyendas detectado; refrescando {} productos desde BD hacia Redis", desdeBd.size());
+                    catalogo = desdeBd;
+                    try {
+                        redisTemplate.opsForValue().set(
+                                REDIS_KEY_PRODUCTOS,
+                                new GestoPagoCatalogoCacheDto(catalogo, LocalDateTime.now(ZoneId.systemDefault())));
+                    } catch (Exception e) {
+                        log.warn("No se pudo refrescar Redis con leyendas desde BD: {}", e.getMessage());
+                    }
+                }
+            }
             log.info("Catalogo leido desde Redis ({} productos)", catalogo.size());
-        } else {
+        } else if (catalogo == null) {
             log.warn("Redis no disponible para lectura, usando base de datos local como respaldo");
             catalogo = productoRepository.findByActivoTrue().stream()
                     .map(this::aResponse)

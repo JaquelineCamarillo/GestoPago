@@ -171,7 +171,8 @@ class GestoPagoProductServiceImplTest {
     @Test
     void listarProductosDisponibles_leeDesdeRedis_siEstaDisponible() {
         GestoPagoProductoResponse producto =
-                new GestoPagoProductoResponse(200, 71, "Amazon", "Amazon $100", "100.0", 1);
+                new GestoPagoProductoResponse(200, 71, "Amazon", "Amazon $100", "100.0", 1,
+                        null, null, "Conserva tu comprobante de pago.", null);
         GestoPagoCatalogoCacheDto cache = new GestoPagoCatalogoCacheDto(List.of(producto), LocalDateTime.now());
         when(valueOperations.get(REDIS_KEY)).thenReturn(cache);
 
