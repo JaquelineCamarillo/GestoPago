@@ -15,5 +15,5 @@ FROM eclipse-temurin:17-jre
 WORKDIR /app
 COPY --from=build /app/app.jar app.jar
 
-# Se limita la memoria del JVM para gastar menos credito en el hosting
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=70", "-XX:+UseSerialGC", "-jar", "app.jar"]
+# Se ajusta la memoria del JVM al contenedor de 512MB en Render para evitar swap/GC lento al arrancar
+ENTRYPOINT ["java", "-Xms128m", "-Xmx280m", "-XX:MaxMetaspaceSize=140m", "-XX:+UseSerialGC", "-Djava.security.egd=file:/dev/./urandom", "-jar", "app.jar"]
