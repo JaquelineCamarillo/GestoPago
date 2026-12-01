@@ -25,4 +25,14 @@ public interface EmailService {
      * Envía un correo de bienvenida y confirmación de alta con el número de cuenta generado.
      */
     void enviarBienvenida(Cliente cliente, String numeroCuenta);
+
+    /**
+     * Envía un código OTP de 6 dígitos para verificar un correo electrónico durante el registro.
+     */
+    void enviarCodigoVerificacionCorreo(String correoDestino, String codigo);
+
+    /**
+     * Envía un código OTP de 6 dígitos para iniciar sesión con 2FA en cualquier cuenta registrada.
+     */
+    void enviarCodigoLogin2FA(Cliente cliente, String codigo);
 }

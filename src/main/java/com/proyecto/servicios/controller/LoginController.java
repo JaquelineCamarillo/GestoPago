@@ -1,10 +1,12 @@
 package com.proyecto.servicios.controller;
 
 import com.proyecto.servicios.model.ClienteIdRequest;
+import com.proyecto.servicios.model.CorreoRequest;
 import com.proyecto.servicios.model.GenericResponse;
 import com.proyecto.servicios.model.LoginFacialRequest;
 import com.proyecto.servicios.model.LoginRequest;
 import com.proyecto.servicios.model.RegistrarCredencialesRequest;
+import com.proyecto.servicios.model.VerificarCodigoCorreoRequest;
 import com.proyecto.servicios.service.LoginService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -59,5 +61,33 @@ public class LoginController {
     public ResponseEntity<GenericResponse> registrarActividad(@Valid @RequestBody ClienteIdRequest request) {
         loginService.registrarActividad(request.getId());
         return ResponseEntity.ok(GenericResponse.exito("Actividad registrada correctamente"));
+    }
+
+    @PostMapping(value = "/verificar-correo/enviar", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Envia un codigo de 6 digitos al correo para verificarlo durante el registro")
+    public ResponseEntity<GenericResponse> enviarCodigoVerificacionRegistro(@Valid @RequestBody CorreoRequest request) {
+        return ResponseEntity.ok(loginService.enviarCodigoVerificacionRegistro(request.getCorreoElectronico()));
+    }
+
+    @PostMapping(value = "/verificar-correo/confirmar", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Confirma el codigo de 6 digitos enviado al correo durante el registro")
+    public ResponseEntity<GenericResponse> confirmarCodigoVerificacionRegistro(
+            @Valid @RequestBody VerificarCodigoCorreoRequest request) {
+        return ResponseEntity.ok(loginService.confirmarCodigoVerificacionRegistro(
+                request.getCorreoElectronico(), request.getCodigo()));
+    }
+
+    @PostMapping(value = "/2fa/enviar", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Envia un codigo 2FA de 6 digitos al correo de cualquier cliente registrado")
+    public ResponseEntity<GenericResponse> enviarCodigoLogin2FA(@Valid @RequestBody CorreoRequest request) {
+        return ResponseEntity.ok(loginService.enviarCodigoLogin2FA(request.getCorreoElectronico()));
+    }
+
+    @PostMapping(value = "/2fa/verificar", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Verifica el codigo 2FA de 6 digitos e inicia sesion para cualquier cliente registrado")
+    public ResponseEntity<GenericResponse> verificarCodigoLogin2FA(
+            @Valid @RequestBody VerificarCodigoCorreoRequest request) {
+        return ResponseEntity.ok(GenericResponse.exito("Inicio de sesion 2FA correcto",
+                loginService.iniciarSesionConCodigo2FA(request.getCorreoElectronico(), request.getCodigo())));
     }
 }

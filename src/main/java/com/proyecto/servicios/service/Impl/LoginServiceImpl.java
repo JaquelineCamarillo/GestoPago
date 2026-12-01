@@ -5,6 +5,7 @@ import java.time.ZoneId;
 import com.proyecto.servicios.entity.sf.Cliente;
 import com.proyecto.servicios.entity.sf.Login;
 import com.proyecto.servicios.exception.clientes.ClienteNoEncontradoException;
+import com.proyecto.servicios.exception.clientes.CorreoDuplicadoException;
 import com.proyecto.servicios.exception.clientes.CredencialesInvalidasException;
 import com.proyecto.servicios.exception.clientes.LoginNoEncontradoException;
 import com.proyecto.servicios.exception.clientes.PasswordIncorrectaException;
@@ -13,8 +14,10 @@ import com.proyecto.servicios.exception.clientes.ValidacionNegocioException;
 import com.proyecto.servicios.model.*;
 import com.proyecto.servicios.repositorys.sf.ClienteRepository;
 import com.proyecto.servicios.repositorys.sf.LoginRepository;
+import com.proyecto.servicios.service.EmailService;
 import com.proyecto.servicios.service.LoginService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.stereotype.Service;
@@ -22,28 +25,59 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 @Slf4j
 public class LoginServiceImpl implements LoginService {
 
     private static final long MINUTOS_INACTIVIDAD = 5;
+    private static final long MINUTOS_VIGENCIA_OTP_REGISTRO = 10;
+    private static final long MINUTOS_VIGENCIA_OTP_LOGIN = 5;
+    private static final int MAX_INTENTOS_OTP = 5;
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     /** Distancia euclidiana maxima entre embeddings para considerarlos la misma persona. */
     private static final double UMBRAL_DISTANCIA_FACIAL = 0.6;
 
     private final LoginRepository loginRepository;
     private final ClienteRepository clienteRepository;
     private final TextEncryptor textEncryptor;
+    private final EmailService emailService;
+    private final Map<String, CodigoTemporal> codigosTemporales = new ConcurrentHashMap<>();
+
+    private static final class CodigoTemporal {
+        final String codigo;
+        final LocalDateTime expiracion;
+        int intentos;
+
+        CodigoTemporal(String codigo, LocalDateTime expiracion) {
+            this.codigo = codigo;
+            this.expiracion = expiracion;
+            this.intentos = 0;
+        }
+    }
+
+    @Autowired
+    public LoginServiceImpl(LoginRepository loginRepository,
+                            ClienteRepository clienteRepository,
+                            TextEncryptor textEncryptor,
+                            @Autowired(required = false) EmailService emailService) {
+        this.loginRepository = loginRepository;
+        this.clienteRepository = clienteRepository;
+        this.textEncryptor = textEncryptor;
+        this.emailService = emailService;
+    }
 
     public LoginServiceImpl(LoginRepository loginRepository,
                             ClienteRepository clienteRepository,
                             TextEncryptor textEncryptor) {
-        this.loginRepository = loginRepository;
-        this.clienteRepository = clienteRepository;
-        this.textEncryptor = textEncryptor;
+        this(loginRepository, clienteRepository, textEncryptor, null);
     }
 
     @Override
@@ -135,6 +169,98 @@ public class LoginServiceImpl implements LoginService {
             login.setUltimaActividad(LocalDateTime.now(ZoneId.systemDefault()));
             loginRepository.save(login);
         });
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public GenericResponse enviarCodigoVerificacionRegistro(String correoElectronico) {
+        String correo = correoElectronico == null ? "" : correoElectronico.trim();
+        if (correo.isBlank()) {
+            throw new ValidacionNegocioException("El correo electronico es obligatorio");
+        }
+        if (clienteRepository.findByCorreoElectronicoIgnoreCase(correo).isPresent()) {
+            throw new CorreoDuplicadoException(correo);
+        }
+
+        String codigo = generarCodigoSeisDigitos();
+        String llave = "REG:" + correo.toLowerCase(Locale.ROOT);
+        codigosTemporales.put(llave, new CodigoTemporal(
+                codigo, LocalDateTime.now(ZoneId.systemDefault()).plusMinutes(MINUTOS_VIGENCIA_OTP_REGISTRO)));
+
+        if (emailService != null) {
+            emailService.enviarCodigoVerificacionCorreo(correo, codigo);
+        }
+        log.info("Codigo de verificacion de correo generado para registro de {}", correo);
+        return GenericResponse.exito("Hemos enviado un codigo de 6 digitos a " + correo);
+    }
+
+    @Override
+    public GenericResponse confirmarCodigoVerificacionRegistro(String correoElectronico, String codigo) {
+        String correo = correoElectronico == null ? "" : correoElectronico.trim();
+        validarYConsumirCodigo("REG:" + correo.toLowerCase(Locale.ROOT), codigo);
+        return GenericResponse.exito("Correo electronico verificado correctamente");
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public GenericResponse enviarCodigoLogin2FA(String correoElectronico) {
+        Login login = buscarLoginPorCorreo(correoElectronico);
+        Cliente cliente = login.getCliente();
+        String correo = cliente.getCorreoElectronico().trim();
+
+        String codigo = generarCodigoSeisDigitos();
+        String llave = "LOGIN:" + correo.toLowerCase(Locale.ROOT);
+        codigosTemporales.put(llave, new CodigoTemporal(
+                codigo, LocalDateTime.now(ZoneId.systemDefault()).plusMinutes(MINUTOS_VIGENCIA_OTP_LOGIN)));
+
+        if (emailService != null) {
+            emailService.enviarCodigoLogin2FA(cliente, codigo);
+        }
+        log.info("Codigo 2FA de inicio de sesion generado para clienteId={}", cliente.getId());
+        return GenericResponse.exito("Hemos enviado un codigo 2FA de 6 digitos a " + correo);
+    }
+
+    @Override
+    @Transactional
+    public LoginResponse iniciarSesionConCodigo2FA(String correoElectronico, String codigo) {
+        Login login = buscarLoginPorCorreo(correoElectronico);
+        String correo = login.getCliente().getCorreoElectronico().trim();
+        validarYConsumirCodigo("LOGIN:" + correo.toLowerCase(Locale.ROOT), codigo);
+        return activarSesion(login);
+    }
+
+    private void validarYConsumirCodigo(String llave, String codigoRecibido) {
+        CodigoTemporal registro = codigosTemporales.get(llave);
+        if (registro == null) {
+            throw new CredencialesInvalidasException("No hay un codigo activo para este correo. Solicita uno nuevo.");
+        }
+        LocalDateTime ahora = LocalDateTime.now(ZoneId.systemDefault());
+        if (ahora.isAfter(registro.expiracion)) {
+            codigosTemporales.remove(llave);
+            throw new CredencialesInvalidasException("El codigo de verificacion expiro. Solicita uno nuevo.");
+        }
+        if (registro.intentos >= MAX_INTENTOS_OTP) {
+            codigosTemporales.remove(llave);
+            throw new CredencialesInvalidasException("Se agotaron los intentos permitidos. Solicita un nuevo codigo.");
+        }
+        String limpio = codigoRecibido == null ? "" : codigoRecibido.trim();
+        boolean coincide = MessageDigest.isEqual(
+                registro.codigo.getBytes(StandardCharsets.UTF_8),
+                limpio.getBytes(StandardCharsets.UTF_8));
+        if (!coincide) {
+            registro.intentos++;
+            int restantes = Math.max(0, MAX_INTENTOS_OTP - registro.intentos);
+            if (restantes == 0) {
+                codigosTemporales.remove(llave);
+                throw new CredencialesInvalidasException("Codigo incorrecto. Se agotaron los intentos; solicita un nuevo codigo.");
+            }
+            throw new CredencialesInvalidasException("Codigo incorrecto. Te quedan " + restantes + " intento(s).");
+        }
+        codigosTemporales.remove(llave);
+    }
+
+    private String generarCodigoSeisDigitos() {
+        return String.format("%06d", SECURE_RANDOM.nextInt(1_000_000));
     }
 
     /** Corre cada minuto: apaga (activo=false) las sesiones sin actividad en los ultimos 5 minutos. */

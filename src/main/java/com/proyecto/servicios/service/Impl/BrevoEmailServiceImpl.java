@@ -743,6 +743,114 @@ public class BrevoEmailServiceImpl implements EmailService {
         enviarCorreo(correo, titular, asunto, html, null, null);
     }
 
+    @Override
+    public void enviarCodigoVerificacionCorreo(String correoDestino, String codigo) {
+        String asunto = "Verifica tu correo en GestoPago - Código: " + codigo;
+        String html = """
+                <!DOCTYPE html>
+                <html>
+                <head>
+                    <meta charset="utf-8">
+                    <title>Verificación de Correo Electrónico</title>
+                </head>
+                <body style="margin: 0; padding: 0; background-color: #0b1120; font-family: 'Segoe UI', Helvetica, Arial, sans-serif; color: #e2e8f0;">
+                    <table width="100%%" cellpadding="0" cellspacing="0" style="padding: 24px 12px;">
+                        <tr>
+                            <td align="center">
+                                <table width="600" cellpadding="0" cellspacing="0" style="max-width: 600px; background-color: #111827; border: 1px solid #1e293b; border-radius: 14px; overflow: hidden;">
+                                    <tr>
+                                        <td style="background: linear-gradient(135deg, #1e3a8a 0%%, #0284c7 100%%); background-color: #1e3a8a; padding: 24px; text-align: center;">
+                                            <h1 style="margin: 0; color: #ffffff; font-size: 22px; font-weight: 800; letter-spacing: 1px;">GESTOPAGO DIGITAL</h1>
+                                            <p style="margin: 6px 0 0 0; color: #bae6fd; font-size: 13px;">Verificación de Correo Electrónico</p>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td style="padding: 28px;">
+                                            <p style="font-size: 15px; margin-top: 0; color: #f8fafc;">¡Hola!</p>
+                                            <p style="font-size: 14px; color: #94a3b8; line-height: 1.6;">
+                                                Estás registrando el correo <strong style="color: #ffffff;">%s</strong> en <strong>GestoPago</strong>.
+                                                Ingresa el siguiente código de 6 dígitos en la pantalla de registro para confirmar que este correo te pertenece:
+                                            </p>
+                                            <div style="background-color: #0b1120; border: 2px dashed #38bdf8; border-radius: 12px; padding: 20px; text-align: center; margin: 24px 0;">
+                                                <span style="font-size: 36px; font-weight: 800; letter-spacing: 12px; color: #38bdf8; font-family: 'Courier New', monospace;">%s</span>
+                                                <p style="margin: 10px 0 0 0; font-size: 12px; color: #94a3b8;">Válido durante los próximos 10 minutos</p>
+                                            </div>
+                                            <p style="font-size: 12px; color: #94a3b8; margin-bottom: 0; line-height: 1.5;">
+                                                Si tú no solicitaste este registro, puedes ignorar este mensaje con tranquilidad.
+                                            </p>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td style="background-color: #0b1120; border-top: 1px solid #1e293b; padding: 14px; text-align: center; font-size: 11px; color: #64748b;">
+                                            GestoPago Servicios Digitales S.A. de C.V. &bull; Verificación de cuenta.
+                                        </td>
+                                    </tr>
+                                </table>
+                            </td>
+                        </tr>
+                    </table>
+                </body>
+                </html>
+                """.formatted(escaparHtml(correoDestino), escaparHtml(codigo));
+
+        enviarCorreo(correoDestino, correoDestino, asunto, html);
+    }
+
+    @Override
+    public void enviarCodigoLogin2FA(Cliente cliente, String codigo) {
+        String correo = cliente.getCorreoElectronico();
+        String titular = construirNombreTitular(cliente);
+        String asunto = "Tu código 2FA para iniciar sesión en GestoPago: " + codigo;
+        String html = """
+                <!DOCTYPE html>
+                <html>
+                <head>
+                    <meta charset="utf-8">
+                    <title>Acceso 2FA GestoPago</title>
+                </head>
+                <body style="margin: 0; padding: 0; background-color: #0b1120; font-family: 'Segoe UI', Helvetica, Arial, sans-serif; color: #e2e8f0;">
+                    <table width="100%%" cellpadding="0" cellspacing="0" style="padding: 24px 12px;">
+                        <tr>
+                            <td align="center">
+                                <table width="600" cellpadding="0" cellspacing="0" style="max-width: 600px; background-color: #111827; border: 1px solid #1e293b; border-radius: 14px; overflow: hidden;">
+                                    <tr>
+                                        <td style="background: linear-gradient(135deg, #1e3a8a 0%%, #0284c7 100%%); background-color: #1e3a8a; padding: 24px; text-align: center;">
+                                            <h1 style="margin: 0; color: #ffffff; font-size: 22px; font-weight: 800; letter-spacing: 1px;">GESTOPAGO DIGITAL</h1>
+                                            <p style="margin: 6px 0 0 0; color: #bae6fd; font-size: 13px;">Inicio de Sesión Seguro (2FA)</p>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td style="padding: 28px;">
+                                            <p style="font-size: 15px; margin-top: 0; color: #f8fafc;">Hola, <strong>%s</strong>:</p>
+                                            <p style="font-size: 14px; color: #94a3b8; line-height: 1.6;">
+                                                Recibimos una solicitud de acceso con autenticación de dos factores (2FA) para tu cuenta <strong style="color: #ffffff;">%s</strong>.
+                                                Introduce el siguiente código de 6 dígitos para iniciar sesión:
+                                            </p>
+                                            <div style="background-color: #0b1120; border: 2px dashed #38bdf8; border-radius: 12px; padding: 20px; text-align: center; margin: 24px 0;">
+                                                <span style="font-size: 36px; font-weight: 800; letter-spacing: 12px; color: #38bdf8; font-family: 'Courier New', monospace;">%s</span>
+                                                <p style="margin: 10px 0 0 0; font-size: 12px; color: #94a3b8;">Vigencia única de 5 minutos</p>
+                                            </div>
+                                            <p style="font-size: 12px; color: #fca5a5; margin-bottom: 0; line-height: 1.5;">
+                                                <strong>Seguridad:</strong> Nunca compartas este código con nadie. Si no fuiste tú quien intentó entrar, cambia tu contraseña de inmediato.
+                                            </p>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td style="background-color: #0b1120; border-top: 1px solid #1e293b; padding: 14px; text-align: center; font-size: 11px; color: #64748b;">
+                                            GestoPago Servicios Digitales S.A. de C.V. &bull; Autenticación 2FA.
+                                        </td>
+                                    </tr>
+                                </table>
+                            </td>
+                        </tr>
+                    </table>
+                </body>
+                </html>
+                """.formatted(escaparHtml(titular), escaparHtml(correo), escaparHtml(codigo));
+
+        enviarCorreo(correo, titular, asunto, html);
+    }
+
     private void enviarCorreo(String destinatario, String nombreDestinatario, String asunto, String htmlContent) {
         enviarCorreo(destinatario, nombreDestinatario, asunto, htmlContent, null, null);
     }
